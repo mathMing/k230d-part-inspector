@@ -1,8 +1,8 @@
-export const WORK_W = 640;
-export const WORK_H = 480;
+export const WORK_W = 1280;
+export const WORK_H = 960;
 
 export function createDefaultRoi() {
-  return { x: 110, y: 78, w: 420, h: 324 };
+  return { x: 220, y: 156, w: 840, h: 648 };
 }
 
 export function extractStraightSegments(mask, rw, rh) {
@@ -15,7 +15,7 @@ export function extractStraightSegments(mask, rw, rh) {
       if (mask[p] && !mask[p - rw]) {
         if (topStart < 0) topStart = x;
       } else {
-        if (topStart >= 0 && x - topStart >= 48) {
+        if (topStart >= 0 && x - topStart >= 96) {
           segs.push({ x1: topStart, y1: y, x2: x, y2: y });
         }
         topStart = -1;
@@ -23,7 +23,7 @@ export function extractStraightSegments(mask, rw, rh) {
       if (mask[p] && !mask[p + rw]) {
         if (botStart < 0) botStart = x;
       } else {
-        if (botStart >= 0 && x - botStart >= 48) {
+        if (botStart >= 0 && x - botStart >= 96) {
           segs.push({ x1: botStart, y1: y, x2: x, y2: y });
         }
         botStart = -1;
@@ -38,7 +38,7 @@ export function extractStraightSegments(mask, rw, rh) {
       if (mask[p] && !mask[p - 1]) {
         if (leftStart < 0) leftStart = y;
       } else {
-        if (leftStart >= 0 && y - leftStart >= 48) {
+        if (leftStart >= 0 && y - leftStart >= 96) {
           segs.push({ x1: x, y1: leftStart, x2: x, y2: y });
         }
         leftStart = -1;
@@ -46,7 +46,7 @@ export function extractStraightSegments(mask, rw, rh) {
       if (mask[p] && !mask[p + 1]) {
         if (rightStart < 0) rightStart = y;
       } else {
-        if (rightStart >= 0 && y - rightStart >= 48) {
+        if (rightStart >= 0 && y - rightStart >= 96) {
           segs.push({ x1: x, y1: rightStart, x2: x, y2: y });
         }
         rightStart = -1;
@@ -57,10 +57,10 @@ export function extractStraightSegments(mask, rw, rh) {
   for (const s of segs) {
     const dup = merged.some(
       (m) =>
-        Math.abs(m.x1 - s.x1) < 8 &&
-        Math.abs(m.y1 - s.y1) < 8 &&
-        Math.abs(m.x2 - s.x2) < 8 &&
-        Math.abs(m.y2 - s.y2) < 8
+        Math.abs(m.x1 - s.x1) < 16 &&
+        Math.abs(m.y1 - s.y1) < 16 &&
+        Math.abs(m.x2 - s.x2) < 16 &&
+        Math.abs(m.y2 - s.y2) < 16
     );
     if (!dup) merged.push(s);
   }
@@ -69,11 +69,11 @@ export function extractStraightSegments(mask, rw, rh) {
 
 export function drawCornerRoi(c, x, y, w, h, color) {
   c.strokeStyle = "rgba(139, 147, 166, 0.35)";
-  c.lineWidth = 1;
+  c.lineWidth = 1.5;
   c.strokeRect(x, y, w, h);
-  const len = 18;
+  const len = 32;
   c.strokeStyle = color;
-  c.lineWidth = 3;
+  c.lineWidth = 4;
   const corners = [
     [[x, y + len], [x, y], [x + len, y]],
     [[x + w - len, y], [x + w, y], [x + w, y + len]],
@@ -97,7 +97,7 @@ export function renderSceneToSource(srcCtx, { preset, lightBias, uploadedImage, 
   if (uploadedImage) {
     srcCtx.fillStyle = "#d9e1ec";
     srcCtx.fillRect(0, 0, WORK_W, WORK_H);
-    const scale = Math.min((roi.w - 40) / uploadedImage.width, (roi.h - 40) / uploadedImage.height);
+    const scale = Math.min((roi.w - 80) / uploadedImage.width, (roi.h - 80) / uploadedImage.height);
     const dw = uploadedImage.width * scale;
     const dh = uploadedImage.height * scale;
     srcCtx.drawImage(uploadedImage, (WORK_W - dw) / 2, (WORK_H - dh) / 2, dw, dh);
@@ -114,16 +114,16 @@ export function renderSceneToSource(srcCtx, { preset, lightBias, uploadedImage, 
   const partVal = Math.max(12, Math.min(185, 52 + Math.round(lightBias * 0.65)));
   srcCtx.fillStyle = `rgb(${partVal}, ${partVal + 6}, ${partVal + 14})`;
 
-  const cx = 320;
-  const cy = 240;
-  let pw = 230;
-  let ph = 166;
+  const cx = 640;
+  const cy = 480;
+  let pw = 460;
+  let ph = 332;
   if (preset === "oversize") {
-    pw = 175;
-    ph = 128;
+    pw = 350;
+    ph = 256;
   } else if (preset === "skew") {
-    pw = 250;
-    ph = 110;
+    pw = 500;
+    ph = 220;
   }
 
   const x0 = cx - pw / 2;
@@ -136,16 +136,16 @@ export function renderSceneToSource(srcCtx, { preset, lightBias, uploadedImage, 
     srcCtx.lineTo(x0 + pw, y0);
     srcCtx.lineTo(x0 + pw, y0 + ph);
     srcCtx.lineTo(x0 + pw * 0.68, y0 + ph);
-    srcCtx.lineTo(x0 + pw * 0.56, y0 + ph - 38);
-    srcCtx.lineTo(x0 + pw * 0.36, y0 + ph - 38);
+    srcCtx.lineTo(x0 + pw * 0.56, y0 + ph - 76);
+    srcCtx.lineTo(x0 + pw * 0.36, y0 + ph - 76);
     srcCtx.lineTo(x0 + pw * 0.28, y0 + ph);
     srcCtx.lineTo(x0, y0 + ph);
     srcCtx.closePath();
   } else if (preset === "missing") {
     srcCtx.moveTo(x0, y0);
-    srcCtx.lineTo(x0 + pw - 62, y0);
-    srcCtx.lineTo(x0 + pw - 62, y0 + 54);
-    srcCtx.lineTo(x0 + pw, y0 + 54);
+    srcCtx.lineTo(x0 + pw - 124, y0);
+    srcCtx.lineTo(x0 + pw - 124, y0 + 108);
+    srcCtx.lineTo(x0 + pw, y0 + 108);
     srcCtx.lineTo(x0 + pw, y0 + ph);
     srcCtx.lineTo(x0, y0 + ph);
     srcCtx.closePath();
@@ -156,7 +156,7 @@ export function renderSceneToSource(srcCtx, { preset, lightBias, uploadedImage, 
 
   srcCtx.fillStyle = `rgb(${bgVal}, ${Math.min(255, bgVal + 4)}, ${Math.min(255, bgVal + 10)})`;
   srcCtx.beginPath();
-  srcCtx.arc(cx, cy, preset === "skew" ? 28 : 24, 0, Math.PI * 2);
+  srcCtx.arc(cx, cy, preset === "skew" ? 56 : 48, 0, Math.PI * 2);
   srcCtx.fill();
   srcCtx.restore();
 }
@@ -266,7 +266,7 @@ export function evaluateFrame({
   const segments = extractStraightSegments(mask, rw, rh);
 
   let activeTpl = templateState;
-  if (!activeTpl && area > 800) {
+  if (!activeTpl && area > 3200) {
     activeTpl = {
       mask: new Uint8Array(mask),
       area,
@@ -278,8 +278,8 @@ export function evaluateFrame({
   }
 
   const defectRects = [];
-  if (activeTpl && activeTpl.mask.length === mask.length && area > 500) {
-    const cell = 12;
+  if (activeTpl && activeTpl.mask.length === mask.length && area > 2000) {
+    const cell = 24;
     const cols = Math.floor(rw / cell);
     const rows = Math.floor(rh / cell);
     const diffGrid = new Uint8Array(cols * rows);
@@ -335,7 +335,7 @@ export function evaluateFrame({
 
   let isOk = true;
   let reason = "PASS";
-  if (area < 800) {
+  if (area < 3200) {
     isOk = false;
     reason = "NO_PART";
   } else if (defectRects.length > 0 && preset !== "oversize" && preset !== "skew" && preset !== "broken_edge") {
@@ -400,27 +400,28 @@ export function evaluateFrame({
     if (showEdges && viewMode === "overlay") {
       outCtx.fillStyle = "rgba(43, 180, 220, 0.85)";
       for (let i = 0; i < edgePoints.length; i += 2) {
-        outCtx.fillRect(edgePoints[i][0], edgePoints[i][1], 2, 2);
+        outCtx.fillRect(edgePoints[i][0], edgePoints[i][1], 3, 3);
       }
     }
     drawCornerRoi(outCtx, roi.x, roi.y, roi.w, roi.h, useLightComp ? "#2b7de9" : "#8b93a6");
 
     if (bw > 0) {
       outCtx.strokeStyle = isOk ? "#2ea043" : "#da3633";
-      outCtx.lineWidth = 2.5;
+      outCtx.lineWidth = 4;
       outCtx.strokeRect(roi.x + bx0, roi.y + by0, bw, bh);
       const mcx = roi.x + sumX / area;
       const mcy = roi.y + sumY / area;
       outCtx.strokeStyle = "#d29922";
+      outCtx.lineWidth = 3;
       outCtx.beginPath();
-      outCtx.moveTo(mcx - 8, mcy); outCtx.lineTo(mcx + 8, mcy);
-      outCtx.moveTo(mcx, mcy - 8); outCtx.lineTo(mcx, mcy + 8);
+      outCtx.moveTo(mcx - 14, mcy); outCtx.lineTo(mcx + 14, mcy);
+      outCtx.moveTo(mcx, mcy - 14); outCtx.lineTo(mcx, mcy + 14);
       outCtx.stroke();
     }
 
     if (showSegs) {
       outCtx.strokeStyle = "#39c5bb";
-      outCtx.lineWidth = 2.5;
+      outCtx.lineWidth = 4;
       for (const s of segments) {
         outCtx.beginPath();
         outCtx.moveTo(roi.x + s.x1, roi.y + s.y1);
@@ -431,36 +432,36 @@ export function evaluateFrame({
 
     for (const [dx, dy, dw, dh] of defectRects) {
       outCtx.strokeStyle = "#da3633";
-      outCtx.lineWidth = 2.5;
+      outCtx.lineWidth = 4;
       outCtx.strokeRect(dx, dy, dw, dh);
       outCtx.fillStyle = "rgba(218, 54, 51, 0.22)";
       outCtx.fillRect(dx, dy, dw, dh);
       outCtx.fillStyle = "#da3633";
-      outCtx.fillRect(dx, Math.max(4, dy - 20), 74, 18);
+      outCtx.fillRect(dx, Math.max(6, dy - 30), 116, 26);
       outCtx.fillStyle = "#ffffff";
-      outCtx.font = "bold 11px Microsoft YaHei, sans-serif";
-      outCtx.fillText("缺料/缺陷", dx + 6, Math.max(17, dy - 7));
+      outCtx.font = "bold 16px Microsoft YaHei, sans-serif";
+      outCtx.fillText("缺料/缺陷", dx + 10, Math.max(24, dy - 11));
     }
 
     if (dragBox) {
       outCtx.strokeStyle = "#d29922";
-      outCtx.lineWidth = 2;
-      outCtx.setLineDash([6, 4]);
+      outCtx.lineWidth = 3;
+      outCtx.setLineDash([10, 6]);
       outCtx.strokeRect(dragBox.x, dragBox.y, dragBox.w, dragBox.h);
       outCtx.setLineDash([]);
     }
 
     outCtx.fillStyle = "rgba(20, 22, 26, 0.9)";
-    outCtx.fillRect(0, 0, WORK_W, 38);
+    outCtx.fillRect(0, 0, WORK_W, 56);
     outCtx.fillStyle = "#e2e6ee";
-    outCtx.font = "600 13px Microsoft YaHei, sans-serif";
-    outCtx.fillText("检测视窗 640×480", 12, 24);
+    outCtx.font = "600 20px Microsoft YaHei, sans-serif";
+    outCtx.fillText("检测视窗 1280×960 HD", 20, 36);
 
     outCtx.fillStyle = isOk ? "#2ea043" : "#da3633";
-    outCtx.fillRect(486, 6, 144, 26);
+    outCtx.fillRect(980, 10, 284, 36);
     outCtx.fillStyle = "#ffffff";
-    outCtx.font = "bold 13px Consolas, monospace";
-    outCtx.fillText(`${isOk ? "OK" : "NG"} [${reason}]`, 496, 23);
+    outCtx.font = "bold 20px Consolas, monospace";
+    outCtx.fillText(`${isOk ? "OK" : "NG"} [${reason}]`, 996, 35);
   }
 
   return {

@@ -25,13 +25,15 @@
           :class="{ 'drag-mode': dragRoiMode }"
           @mousedown="onMouseDown"
           @mousemove="onMouseMove"
+          @mouseleave="cursorPos = null"
         />
         <video ref="videoRef" autoplay playsinline muted style="display:none" />
       </div>
 
       <div class="telemetry-strip mono">
-        <span>RES: 640×480 RGB</span>
+        <span>RES: 1280×960 HD RGB</span>
         <span>ROI: ({{ roi.x }}, {{ roi.y }}, {{ roi.w }}×{{ roi.h }})</span>
+        <span>XY: {{ cursorPos ? `(${cursorPos.x}, ${cursorPos.y})` : "(--, --)" }}</span>
         <span>SCALE: {{ mmPerPx > 0 ? `${mmPerPx.toFixed(3)} mm/px` : "PX ONLY" }}</span>
         <span>COMP: {{ useLightComp ? "ADAPTIVE" : "FIXED-128" }}</span>
       </div>
@@ -236,6 +238,7 @@ const mmPerPx = ref(parseFloat(localStorage.getItem("k230d_mm_per_px") || "0") |
 const activeSlot = ref("A");
 
 const dragRoiMode = ref(false);
+const cursorPos = ref(null);
 let dragStart = null;
 let dragCur = null;
 
@@ -388,21 +391,25 @@ function canvasCoords(e) {
   return { x: Math.round(((e.clientX - rect.left) / rect.width) * WORK_W), y: Math.round(((e.clientY - rect.top) / rect.height) * WORK_H) };
 }
 function onMouseDown(e) { if (dragRoiMode.value) { dragStart = canvasCoords(e); dragCur = dragStart; } }
-function onMouseMove(e) { if (dragRoiMode.value && dragStart) { dragCur = canvasCoords(e); run(); } }
+function onMouseMove(e) {
+  const pt = canvasCoords(e);
+  cursorPos.value = pt;
+  if (dragRoiMode.value && dragStart) { dragCur = pt; run(); }
+}
 function onMouseUp() {
   if (!dragRoiMode.value || !dragStart || !dragCur) return;
-  const x0 = Math.max(10, Math.min(WORK_W - 70, Math.min(dragStart.x, dragCur.x)));
-  const y0 = Math.max(48, Math.min(WORK_H - 70, Math.min(dragStart.y, dragCur.y)));
-  const w0 = Math.max(60, Math.min(WORK_W - x0 - 10, Math.abs(dragCur.x - dragStart.x)));
-  const h0 = Math.max(60, Math.min(WORK_H - y0 - 10, Math.abs(dragCur.y - dragStart.y)));
+  const x0 = Math.max(20, Math.min(WORK_W - 140, Math.min(dragStart.x, dragCur.x)));
+  const y0 = Math.max(96, Math.min(WORK_H - 140, Math.min(dragStart.y, dragCur.y)));
+  const w0 = Math.max(120, Math.min(WORK_W - x0 - 20, Math.abs(dragCur.x - dragStart.x)));
+  const h0 = Math.max(120, Math.min(WORK_H - y0 - 20, Math.abs(dragCur.y - dragStart.y)));
   dragStart = null; dragCur = null; dragRoiMode.value = false;
   Object.assign(roi, { x: x0, y: y0, w: w0, h: h0 });
   templateState.value = null;
   run();
   const bx = Math.max(8, Math.min(360, Math.round((x0 / WORK_W) * 440)));
-  const by = Math.max(52, Math.min(360, y0));
+  const by = Math.max(52, Math.min(360, Math.round((y0 / WORK_H) * 480)));
   const bw = Math.max(80, Math.min(436 - bx, Math.round((w0 / WORK_W) * 440)));
-  const bh = Math.max(80, Math.min(428 - by, h0));
+  const bh = Math.max(80, Math.min(428 - by, Math.round((h0 / WORK_H) * 480)));
   sendRemote(`CMD:ROI:${bx},${by},${bw},${bh}`, true);
 }
 
@@ -532,18 +539,27 @@ onUnmounted(() => {
 }
 
 .canvas-stage {
-  background: #0b0d10;
+  flex: 1;
+  min-height: 280px;
+  background-color: #0b0d10;
+  background-image: radial-gradient(rgba(43, 125, 233, 0.12) 1px, transparent 1px);
+  background-size: 20px 20px;
   border: 1px solid #2b303a;
   display: flex;
   justify-content: center;
   align-items: center;
+  padding: 6px;
+  overflow: hidden;
 }
 
 .canvas-stage canvas {
-  width: 100%;
-  max-width: 660px;
+  max-width: 100%;
+  max-height: 520px;
+  width: auto;
   height: auto;
+  aspect-ratio: 4 / 3;
   display: block;
+  box-shadow: 0 0 0 1px #2b303a;
 }
 
 .canvas-stage canvas.drag-mode { cursor: crosshair; }
