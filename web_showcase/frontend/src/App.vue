@@ -4,16 +4,18 @@
       <WorkstationShell
         v-model:activeTab="activeTab"
         :live-polling="livePolling"
+        :ws-status="wsStatus"
         :stream-status="streamStatus"
         :record-count="records.length"
         :last-code="lastCode"
-        @toggle-poll="livePolling = !livePolling"
+        @toggle-poll="toggleWsSync"
         @toggle-stream="toggleStream"
         @clear-all="clearAllRecords"
       >
         <LiveBenchView
           v-show="activeTab === 'live'"
           :records="records"
+          :preview-frame="previewFrame"
           :voice-alert-enabled="voiceAlertEnabled"
           @archived="refreshAll"
           @update:voice-alert-enabled="voiceAlertEnabled = $event"
@@ -47,6 +49,7 @@
 import { onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { NConfigProvider, NMessageProvider } from "naive-ui";
 import { inspectorApi } from "./api/inspector";
+import { createInspectorSocket } from "./api/wsClient";
 import WorkstationShell from "./layouts/WorkstationShell.vue";
 import LiveBenchView from "./views/LiveBenchView.vue";
 import AnalyticsView from "./views/AnalyticsView.vue";
@@ -122,8 +125,10 @@ const themeOverrides = {
 
 const activeTab = ref("live");
 const livePolling = ref(true);
+const wsStatus = ref("connecting");
 const voiceAlertEnabled = ref(false);
 const records = ref([]);
+const previewFrame = ref({ running: false, image_data_url: "" });
 const boardPath = ref("case2_part_inspector.py");
 const boardCode = ref("");
 const lastCode = ref("INIT");
@@ -155,7 +160,7 @@ const tol = reactive({
 });
 
 let lastSpokenId = null;
-let pollTimer = null;
+let socketClient = null;
 
 function syncTemplateState(tpl) {
   if (tpl) templateState.value = { ...tpl };
@@ -174,22 +179,38 @@ function triggerVoiceAlert(reason) {
   }
 }
 
+function applyRecords(list) {
+  records.value = list || [];
+  if (records.value.length) {
+    const top = records.value[0];
+    lastCode.value = `${top.status}:${top.reason || "PASS"}`;
+    if (top.status !== "OK" && top.id !== lastSpokenId) {
+      lastSpokenId = top.id;
+      triggerVoiceAlert(top.reason);
+    }
+  } else {
+    lastCode.value = "EMPTY";
+  }
+}
+
+function handleWsSnapshot(msg) {
+  if (Array.isArray(msg.records)) {
+    applyRecords(msg.records);
+  }
+  if (msg.stream_status) {
+    streamStatus.value = msg.stream_status;
+  }
+  if (msg.preview) {
+    previewFrame.value = msg.preview;
+  }
+}
+
 async function fetchRecords() {
   try {
     const data = await inspectorApi.getRecords();
-    records.value = data.records || [];
-    if (records.value.length) {
-      const top = records.value[0];
-      lastCode.value = `${top.status}:${top.reason || "PASS"}`;
-      if (top.status !== "OK" && top.id !== lastSpokenId) {
-        lastSpokenId = top.id;
-        triggerVoiceAlert(top.reason);
-      }
-    } else {
-      lastCode.value = "EMPTY";
-    }
+    applyRecords(data.records || []);
   } catch {
-    // 轮询容错
+    // 初始加载容错
   }
 }
 
@@ -198,7 +219,7 @@ async function fetchStreamStatus() {
     const st = await inspectorApi.getStreamStatus();
     streamStatus.value = st;
   } catch {
-    // 忽略串口状态轮询异常
+    // 忽略串口状态异常
   }
 }
 
@@ -213,7 +234,21 @@ async function fetchBoardCode() {
 }
 
 async function refreshAll() {
+  if (socketClient && wsStatus.value === "connected") {
+    socketClient.requestSync();
+    return;
+  }
   await Promise.all([fetchRecords(), fetchStreamStatus()]);
+}
+
+function toggleWsSync() {
+  livePolling.value = !livePolling.value;
+  if (!socketClient) return;
+  if (livePolling.value) {
+    socketClient.resume();
+  } else {
+    socketClient.pause();
+  }
 }
 
 async function toggleStream() {
@@ -239,16 +274,19 @@ async function clearAllRecords() {
 }
 
 onMounted(async () => {
-  await Promise.all([refreshAll(), fetchBoardCode()]);
-  pollTimer = setInterval(() => {
-    if (livePolling.value) {
-      fetchRecords();
-      fetchStreamStatus();
-    }
-  }, 2000);
+  await Promise.all([fetchRecords(), fetchStreamStatus(), fetchBoardCode()]);
+  socketClient = createInspectorSocket({
+    onSnapshot: handleWsSnapshot,
+    onStatusChange: (status) => {
+      wsStatus.value = status;
+    },
+  });
 });
 
 onBeforeUnmount(() => {
-  if (pollTimer) clearInterval(pollTimer);
+  if (socketClient) {
+    socketClient.close();
+    socketClient = null;
+  }
 });
 </script>

@@ -11,9 +11,11 @@
 
 import base64
 import csv
+import hashlib
 import json
 import mimetypes
 import os
+import struct
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -34,6 +36,77 @@ CSV_HEADERS = [
 ]
 
 ARCHIVE_LOCK = threading.Lock()
+WS_MAGIC = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+
+class WebSocketHub:
+    """基于标准库实现的轻量 RFC 6455 WebSocket 广播中心。"""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.clients = set()
+
+    def add(self, conn):
+        with self.lock:
+            self.clients.add(conn)
+
+    def remove(self, conn):
+        with self.lock:
+            self.clients.discard(conn)
+
+    @staticmethod
+    def encode_frame(payload_bytes, opcode=0x1):
+        length = len(payload_bytes)
+        header = bytearray([0x80 | (opcode & 0x0F)])
+        if length < 126:
+            header.append(length)
+        elif length < 65536:
+            header.append(126)
+            header.extend(struct.pack("!H", length))
+        else:
+            header.append(127)
+            header.extend(struct.pack("!Q", length))
+        return bytes(header) + payload_bytes
+
+    def send_json(self, conn, data):
+        frame = self.encode_frame(json.dumps(data, ensure_ascii=False).encode("utf-8"), opcode=0x1)
+        conn.sendall(frame)
+
+    def broadcast(self, data):
+        frame = self.encode_frame(json.dumps(data, ensure_ascii=False).encode("utf-8"), opcode=0x1)
+        with self.lock:
+            targets = list(self.clients)
+        dead = []
+        for conn in targets:
+            try:
+                conn.sendall(frame)
+            except OSError:
+                dead.append(conn)
+        if dead:
+            with self.lock:
+                for conn in dead:
+                    self.clients.discard(conn)
+
+
+WS_HUB = WebSocketHub()
+
+
+def build_ws_snapshot(event="snapshot"):
+    return {
+        "type": "snapshot",
+        "event": event,
+        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "records": read_records(),
+        "stream_status": STREAM_RECEIVER.get_status(),
+        "preview": STREAM_RECEIVER.get_preview(),
+    }
+
+
+def broadcast_ws_state(event="update"):
+    try:
+        WS_HUB.broadcast(build_ws_snapshot(event))
+    except Exception:
+        pass
 
 
 def ensure_storage():
@@ -555,8 +628,79 @@ class ShowcaseHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _handle_websocket(self):
+        key = self.headers.get("Sec-WebSocket-Key")
+        if not key:
+            self.send_error(400, "Missing Sec-WebSocket-Key")
+            return
+        accept = base64.b64encode(hashlib.sha1((key.strip() + WS_MAGIC).encode("utf-8")).digest()).decode("ascii")
+        self.send_response(101, "Switching Protocols")
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept", accept)
+        self.end_headers()
+
+        conn = self.connection
+        conn.settimeout(60.0)
+        WS_HUB.add(conn)
+        try:
+            WS_HUB.send_json(conn, build_ws_snapshot("connected"))
+            while True:
+                try:
+                    hdr = conn.recv(2)
+                except TimeoutError:
+                    # 发送 ping 心跳保活
+                    conn.sendall(WS_HUB.encode_frame(b"ping", opcode=0x9))
+                    continue
+                if not hdr or len(hdr) < 2:
+                    break
+                opcode = hdr[0] & 0x0F
+                masked = (hdr[1] & 0x80) != 0
+                plen = hdr[1] & 0x7F
+                if plen == 126:
+                    ext = conn.recv(2)
+                    if len(ext) < 2:
+                        break
+                    plen = struct.unpack("!H", ext)[0]
+                elif plen == 127:
+                    ext = conn.recv(8)
+                    if len(ext) < 8:
+                        break
+                    plen = struct.unpack("!Q", ext)[0]
+                mask_key = conn.recv(4) if masked else b""
+                payload = bytearray()
+                while len(payload) < plen:
+                    chunk = conn.recv(plen - len(payload))
+                    if not chunk:
+                        break
+                    payload.extend(chunk)
+                if masked and len(mask_key) == 4:
+                    for i in range(len(payload)):
+                        payload[i] ^= mask_key[i % 4]
+
+                if opcode == 0x8:  # Close
+                    break
+                if opcode == 0x9:  # Ping -> Pong
+                    conn.sendall(WS_HUB.encode_frame(bytes(payload), opcode=0xA))
+                elif opcode == 0x1:  # Text
+                    try:
+                        msg = json.loads(payload.decode("utf-8"))
+                        if isinstance(msg, dict) and msg.get("type") == "ping":
+                            WS_HUB.send_json(conn, {"type": "pong", "ts": time.time()})
+                        elif isinstance(msg, dict) and msg.get("type") == "sync":
+                            WS_HUB.send_json(conn, build_ws_snapshot("sync"))
+                    except Exception:
+                        pass
+        except OSError:
+            pass
+        finally:
+            WS_HUB.remove(conn)
+
     def do_GET(self):
         parsed = urlparse(self.path).path
+        if parsed == "/ws":
+            return self._handle_websocket()
+
         if parsed == "/api/records":
             records = read_records()
             return self._send_json({"ok": True, "records": records})
@@ -616,19 +760,25 @@ class ShowcaseHandler(SimpleHTTPRequestHandler):
 
         if parsed == "/api/archive":
             record = append_archive_record(payload)
+            broadcast_ws_state("archive")
             return self._send_json({"ok": True, "record": record})
 
         if parsed == "/api/sync-board":
             port = payload.get("port", "COM9")
             result = sync_from_k230d_board(port)
+            broadcast_ws_state("sync-board")
             return self._send_json(result)
 
         if parsed == "/api/stream-start":
             port = payload.get("port", "COM9")
-            return self._send_json(STREAM_RECEIVER.start(port))
+            res = STREAM_RECEIVER.start(port)
+            broadcast_ws_state("stream-start")
+            return self._send_json(res)
 
         if parsed == "/api/stream-stop":
-            return self._send_json(STREAM_RECEIVER.stop())
+            res = STREAM_RECEIVER.stop()
+            broadcast_ws_state("stream-stop")
+            return self._send_json(res)
 
         if parsed == "/api/remote-cmd":
             cmd = str(payload.get("cmd", "")).strip()
@@ -642,7 +792,9 @@ class ShowcaseHandler(SimpleHTTPRequestHandler):
                     except OSError:
                         pass
                 seed_initial_demo_data()
-            return self._send_json({"ok": True, "records": read_records()})
+            records = read_records()
+            broadcast_ws_state("reset-demo")
+            return self._send_json({"ok": True, "records": records})
 
         if parsed == "/api/clear-all":
             with ARCHIVE_LOCK:
@@ -656,6 +808,7 @@ class ShowcaseHandler(SimpleHTTPRequestHandler):
                     writer.writerow(CSV_HEADERS)
             with STREAM_RECEIVER.lock:
                 STREAM_RECEIVER.rx_count = 0
+            broadcast_ws_state("clear-all")
             return self._send_json({"ok": True, "records": []})
 
         self._send_json({"ok": False, "message": "Unknown endpoint"}, status=404)
@@ -664,12 +817,25 @@ class ShowcaseHandler(SimpleHTTPRequestHandler):
         pass
 
 
+def _ws_stream_broadcaster():
+    """串口在线时，主动通过 WebSocket 推送实时预览帧与状态。"""
+    last_rx = -1
+    while True:
+        time.sleep(0.5)
+        st = STREAM_RECEIVER.get_status()
+        rx = st.get("rx_count", 0)
+        if st.get("running") and rx != last_rx:
+            last_rx = rx
+            broadcast_ws_state("stream-frame")
+
+
 def main():
     ensure_storage()
+    threading.Thread(target=_ws_stream_broadcaster, daemon=True).start()
     host = "0.0.0.0"
     port = 8090
     server = ThreadingHTTPServer((host, port), ShowcaseHandler)
-    print(f"K230D 质检仪展示网站已启动: http://127.0.0.1:{port} (局域网监听 0.0.0.0:{port})")
+    print(f"K230D 质检仪展示网站已启动: http://127.0.0.1:{port} (WebSocket ws://127.0.0.1:{port}/ws)")
     server.serve_forever()
 
 

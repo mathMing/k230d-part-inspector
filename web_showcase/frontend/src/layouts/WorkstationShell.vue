@@ -9,8 +9,17 @@
 
       <div class="ws-cmd-group">
         <n-button size="tiny" quaternary @click="$emit('toggle-poll')">
-          <span class="dot" :style="{ background: livePolling ? '#16a34a' : '#9ca3af' }" />
-          {{ livePolling ? "实时同步中" : "已暂停同步" }}
+          <span
+            class="dot"
+            :style="{
+              background: !livePolling
+                ? '#9ca3af'
+                : wsStatus === 'connected'
+                ? '#16a34a'
+                : '#d97706'
+            }"
+          />
+          {{ !livePolling ? "推送已暂停" : wsStatus === "connected" ? "WebSocket 已连接" : "WebSocket 连接中" }}
         </n-button>
         <div class="v-sep" />
         <n-button
@@ -70,6 +79,7 @@
 defineProps({
   activeTab: { type: String, required: true },
   livePolling: { type: Boolean, required: true },
+  wsStatus: { type: String, default: "connecting" },
   streamStatus: { type: Object, required: true },
   recordCount: { type: Number, default: 0 },
   lastCode: { type: String, default: "--" }

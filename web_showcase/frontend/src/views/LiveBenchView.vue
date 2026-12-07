@@ -188,7 +188,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted } from "vue";
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from "vue";
 import { useMessage } from "naive-ui";
 import { inspectorApi } from "../api/inspector";
 import { PRESET_SAMPLES, TEMPLATE_SLOTS } from "../constants/inspectorConfig";
@@ -196,6 +196,7 @@ import { WORK_W, WORK_H, createDefaultRoi, evaluateFrame } from "../utils/vision
 
 const props = defineProps({
   records: { type: Array, required: true },
+  previewFrame: { type: Object, default: () => ({ running: false, image_data_url: "" }) },
   voiceAlertEnabled: { type: Boolean, required: true }
 });
 const emit = defineEmits(["archived", "update:voiceAlertEnabled", "calibrated"]);
@@ -243,7 +244,16 @@ const autoCount = ref(false);
 const beepEnabled = ref(true);
 const aiEnabled = ref(false);
 const previewState = reactive({ running: false, image_data_url: "" });
-let pvTimer = null;
+
+watch(
+  () => props.previewFrame,
+  (pv) => {
+    if (!pv) return;
+    previewState.running = !!pv.running;
+    previewState.image_data_url = pv.image_data_url || "";
+  },
+  { immediate: true, deep: true }
+);
 
 const evalRes = reactive({
   status: "OK", reason: "PASS", area: 0, perim: 0,
@@ -470,18 +480,10 @@ function applyTolToBoard() {
 onMounted(() => {
   window.addEventListener("mouseup", onMouseUp);
   run(); run();
-  pvTimer = setInterval(async () => {
-    try {
-      const pv = await inspectorApi.getPreview();
-      previewState.running = !!pv.running;
-      previewState.image_data_url = pv.image_data_url || "";
-    } catch {}
-  }, 750);
 });
 
 onUnmounted(() => {
   window.removeEventListener("mouseup", onMouseUp);
-  if (pvTimer) clearInterval(pvTimer);
   if (webcamStream) webcamStream.getTracks().forEach((t) => t.stop());
 });
 </script>
