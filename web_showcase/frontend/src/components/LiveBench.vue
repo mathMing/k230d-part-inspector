@@ -4,7 +4,14 @@
     <n-card size="small" :bordered="true">
       <template #header>
         <div class="card-head">
-          <span>检测视窗 (640×480)</span>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <span>检测视窗 (640×480)</span>
+            <n-button-group size="tiny">
+              <n-button :type="viewMode === 'overlay' ? 'primary' : 'default'" @click="setViewMode('overlay')">叠加视窗</n-button>
+              <n-button :type="viewMode === 'binary' ? 'primary' : 'default'" @click="setViewMode('binary')">二值掩膜</n-button>
+              <n-button :type="viewMode === 'diff' ? 'primary' : 'default'" @click="setViewMode('diff')">模板差分</n-button>
+            </n-button-group>
+          </div>
           <n-space size="small">
             <n-tag size="small" class="mono">节拍: {{ evalRes.cycle_ms.toFixed(1) }} ms</n-tag>
             <n-tag size="small" class="mono">吞吐: {{ evalRes.throughput.toFixed(1) }} 件/s</n-tag>
@@ -225,6 +232,7 @@ const slotOptions = [
 ];
 
 const preset = ref("ok");
+const viewMode = ref("overlay");
 const lightBias = ref(0);
 const useLightComp = ref(true);
 const showEdges = ref(true);
@@ -361,7 +369,8 @@ function run() {
     webcamActive: webcamActive.value,
     videoEl: videoRef.value,
     templateState: templateState.value,
-    dragBox
+    dragBox,
+    viewMode: viewMode.value
   });
 
   Object.assign(evalRes, res);
@@ -375,6 +384,11 @@ function run() {
 function selectPreset(k) {
   uploadedImage.value = null;
   preset.value = k;
+  run();
+}
+
+function setViewMode(mode) {
+  viewMode.value = mode;
   run();
 }
 

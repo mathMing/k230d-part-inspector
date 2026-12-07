@@ -8,7 +8,13 @@
     </div>
 
     <div class="charts-row">
-      <n-card size="small" title="单件处理节拍趋势 (ms)">
+      <n-card size="small" :title="chartMode === 'spc' ? '面积 SPC 过程控制图 (px · ±12% UCL/LCL)' : '单件处理节拍趋势 (ms)'">
+        <template #header-extra>
+          <n-button-group size="tiny">
+            <n-button :type="chartMode === 'spc' ? 'primary' : 'default'" @click="chartMode = 'spc'; renderCharts()">面积 SPC</n-button>
+            <n-button :type="chartMode === 'cycle' ? 'primary' : 'default'" @click="chartMode = 'cycle'; renderCharts()">节拍趋势</n-button>
+          </n-button-group>
+        </template>
         <div ref="lineChartRef" class="chart-box" />
       </n-card>
       <n-card size="small" title="缺陷类型分布统计">
@@ -52,6 +58,7 @@ const msg = useMessage();
 
 const lineChartRef = ref(null);
 const pieChartRef = ref(null);
+const chartMode = ref("spc");
 let lineChart = null;
 let pieChart = null;
 
@@ -113,24 +120,84 @@ const columns = [
 function renderCharts() {
   if (!lineChart || !pieChart) return;
   const items = props.records.slice(-20);
-  lineChart.setOption({
-    backgroundColor: "transparent",
-    grid: { left: 42, right: 16, top: 20, bottom: 26 },
-    tooltip: { trigger: "axis" },
-    xAxis: { type: "category", data: items.map((x) => x.part_code), axisLabel: { color: "#8b93a6", fontSize: 11 } },
-    yAxis: { type: "value", axisLabel: { color: "#8b93a6", fontSize: 11 }, splitLine: { lineStyle: { color: "#272b36" } } },
-    series: [
+  if (chartMode.value === "spc") {
+    const okSample = items.find((x) => x.status === "OK" && x.area > 0) || items[0];
+    const cl = okSample ? okSample.area : 36000;
+    const ucl = Math.round(cl * 1.12);
+    const lcl = Math.round(cl * 0.88);
+    const allAreas = items.map((x) => x.area).filter((v) => v > 0);
+    const yMin = Math.floor(Math.min(lcl, ...(allAreas.length ? allAreas : [lcl])) * 0.96);
+    const yMax = Math.ceil(Math.max(ucl, ...(allAreas.length ? allAreas : [ucl])) * 1.04);
+    lineChart.setOption(
       {
-        type: "line",
-        data: items.map((x) => ({
-          value: x.cycle_ms,
-          itemStyle: { color: x.status === "OK" ? "#2ea043" : "#da3633" }
-        })),
-        lineStyle: { color: "#2b7de9", width: 2 },
-        symbolSize: 7
-      }
-    ]
-  });
+        backgroundColor: "transparent",
+        grid: { left: 54, right: 64, top: 24, bottom: 26 },
+        tooltip: { trigger: "axis" },
+        xAxis: { type: "category", data: items.map((x) => x.part_code), axisLabel: { color: "#8b93a6", fontSize: 11 } },
+        yAxis: {
+          type: "value",
+          min: yMin,
+          max: yMax,
+          axisLabel: { color: "#8b93a6", fontSize: 11 },
+          splitLine: { lineStyle: { color: "#272b36" } }
+        },
+        series: [
+          {
+            name: "轮廓面积(px)",
+            type: "line",
+            data: items.map((x) => ({
+              value: x.area,
+              itemStyle: { color: x.status === "OK" ? "#2ea043" : "#da3633" }
+            })),
+            lineStyle: { color: "#2b7de9", width: 2 },
+            symbolSize: 7,
+            markLine: items.length
+              ? {
+                  symbol: "none",
+                  label: { fontSize: 10, color: "#8b93a6" },
+                  data: [
+                    { yAxis: ucl, name: "UCL", lineStyle: { color: "#da3633", type: "dashed" }, label: { formatter: "UCL +12%" } },
+                    { yAxis: cl, name: "CL", lineStyle: { color: "#2ea043", type: "dotted" }, label: { formatter: "CL 基准" } },
+                    { yAxis: lcl, name: "LCL", lineStyle: { color: "#da3633", type: "dashed" }, label: { formatter: "LCL -12%" } }
+                  ]
+                }
+              : undefined
+          }
+        ]
+      },
+      true
+    );
+  } else {
+    const avgMs = items.length ? (items.reduce((s, x) => s + x.cycle_ms, 0) / items.length).toFixed(1) : 0;
+    lineChart.setOption(
+      {
+        backgroundColor: "transparent",
+        grid: { left: 42, right: 44, top: 24, bottom: 26 },
+        tooltip: { trigger: "axis" },
+        xAxis: { type: "category", data: items.map((x) => x.part_code), axisLabel: { color: "#8b93a6", fontSize: 11 } },
+        yAxis: { type: "value", axisLabel: { color: "#8b93a6", fontSize: 11 }, splitLine: { lineStyle: { color: "#272b36" } } },
+        series: [
+          {
+            name: "节拍(ms)",
+            type: "line",
+            data: items.map((x) => ({
+              value: x.cycle_ms,
+              itemStyle: { color: x.status === "OK" ? "#2ea043" : "#da3633" }
+            })),
+            lineStyle: { color: "#2b7de9", width: 2 },
+            symbolSize: 7,
+            markLine: items.length
+              ? {
+                  symbol: "none",
+                  data: [{ yAxis: avgMs, lineStyle: { color: "#d29922", type: "dashed" }, label: { formatter: `均值 ${avgMs}ms`, color: "#d29922", fontSize: 10 } }]
+                }
+              : undefined
+          }
+        ]
+      },
+      true
+    );
+  }
 
   const counts = {};
   for (const r of props.records) counts[r.reason] = (counts[r.reason] || 0) + 1;

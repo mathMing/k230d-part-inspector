@@ -176,6 +176,7 @@ export function evaluateFrame({
   videoEl,
   templateState,
   dragBox,
+  viewMode = "overlay",
 }) {
   const t0 = performance.now();
   renderSceneToSource(srcCtx, { preset, lightBias, uploadedImage, webcamActive, videoEl, roi });
@@ -366,8 +367,37 @@ export function evaluateFrame({
   const throughput = 1000 / cycleMs;
 
   if (outCtx) {
-    outCtx.putImageData(frame, 0, 0);
-    if (showEdges) {
+    if (viewMode === "binary" || viewMode === "diff") {
+      // 生成二值掩膜图或模板差分高亮图，用于直观展示底层视觉处理过程
+      const visImg = outCtx.createImageData(WORK_W, WORK_H);
+      const vd = visImg.data;
+      for (let i = 0; i < vd.length; i += 4) {
+        vd[i] = 16; vd[i + 1] = 19; vd[i + 2] = 24; vd[i + 3] = 255;
+      }
+      for (let y = 0; y < rh; y++) {
+        for (let x = 0; x < rw; x++) {
+          const p = y * rw + x;
+          const outIdx = ((roi.y + y) * WORK_W + (roi.x + x)) * 4;
+          if (viewMode === "binary") {
+            const val = mask[p] ? 235 : 22;
+            vd[outIdx] = val;
+            vd[outIdx + 1] = mask[p] ? 242 : 26;
+            vd[outIdx + 2] = mask[p] ? 250 : 34;
+          } else {
+            const isDiff = activeTpl && activeTpl.mask.length === mask.length && mask[p] !== activeTpl.mask[p];
+            if (isDiff) {
+              vd[outIdx] = 239; vd[outIdx + 1] = 68; vd[outIdx + 2] = 68;
+            } else if (mask[p]) {
+              vd[outIdx] = 48; vd[outIdx + 1] = 64; vd[outIdx + 2] = 88;
+            }
+          }
+        }
+      }
+      outCtx.putImageData(visImg, 0, 0);
+    } else {
+      outCtx.putImageData(frame, 0, 0);
+    }
+    if (showEdges && viewMode === "overlay") {
       outCtx.fillStyle = "rgba(43, 180, 220, 0.85)";
       for (let i = 0; i < edgePoints.length; i += 2) {
         outCtx.fillRect(edgePoints[i][0], edgePoints[i][1], 2, 2);
