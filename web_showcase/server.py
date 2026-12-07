@@ -1,0 +1,675 @@
+# -*- coding: utf-8 -*-
+"""
+正点原子 K230D BOX · 案例 2：零件几何特征综合质检仪 — 本地展示平台后端
+====================================================================
+功能：
+1. 静态页面托管（index.html / styles.css / app.js）
+2. 质检台账与留证管理 API（/api/records, /api/archive, /api/export-csv）
+3. 实时读取本地板端源码（/api/board-code）
+4. 一键从 K230D BOX（COM9）增量同步 /sdcard/qc_box_v3 真机存档（/api/sync-board）
+"""
+
+import base64
+import csv
+import json
+import mimetypes
+import os
+import threading
+import time
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(BASE_DIR)
+QC_DATA_DIR = os.path.join(BASE_DIR, "qc_data")
+IMAGES_DIR = os.path.join(QC_DATA_DIR, "images")
+CSV_PATH = os.path.join(QC_DATA_DIR, "qc_log.csv")
+BOARD_CODE_PATH = os.path.join(PROJECT_ROOT, "case2_part_inspector.py")
+
+CSV_HEADERS = [
+    "seq_id", "part_code", "timestamp", "status", "reason",
+    "area", "perim", "circularity", "aspect", "seg_cnt",
+    "defects", "cycle_ms", "image_file", "source"
+]
+
+ARCHIVE_LOCK = threading.Lock()
+
+
+def ensure_storage():
+    os.makedirs(IMAGES_DIR, exist_ok=True)
+    if not os.path.exists(CSV_PATH):
+        with open(CSV_PATH, "w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow(CSV_HEADERS)
+        seed_initial_demo_data()
+
+
+def _make_svg_snapshot(part_code, status, reason, defect_box=None, seg_cnt=6):
+    """生成高保真矢量快照（用于初次展示的离线演示数据，真机/仿真归档会保存真实 JPG/PNG）。"""
+    is_ok = status == "OK"
+    badge_bg = "#16a34a" if is_ok else "#dc2626"
+    roi_col = "#06b6d4"
+    part_stroke = "#22c55e" if is_ok else "#ef4444"
+    defect_svg = ""
+    if defect_box:
+        dx, dy, dw, dh = defect_box
+        defect_svg = (
+            f'<rect x="{dx}" y="{dy}" width="{dw}" height="{dh}" fill="rgba(239,68,68,0.25)" '
+            f'stroke="#ef4444" stroke-width="3"/>'
+            f'<rect x="{dx}" y="{dy-20}" width="76" height="18" fill="#dc2626" rx="2"/>'
+            f'<text x="{dx+6}" y="{dy-6}" fill="#ffffff" font-size="11" font-family="sans-serif">缺料/缺陷</text>'
+        )
+    notch = ""
+    if reason == "DEFECT_LOC":
+        notch = '<polygon points="245,115 290,115 290,165" fill="#0f172a"/>'
+    elif reason == "EDGE_NG":
+        notch = '<line x1="145" y1="245" x2="265" y2="245" stroke="#0f172a" stroke-width="8"/>'
+
+    scale = 0.72 if reason == "AREA_NG" else 1.0
+    cx, cy = 220, 180
+    w, h = int(140 * scale), int(110 * scale)
+    x0, y0 = cx - w // 2, cy - h // 2
+
+    lines_svg = (
+        f'<line x1="{x0}" y1="{y0}" x2="{x0+w}" y2="{y0}" stroke="#2dd4bf" stroke-width="2.5"/>'
+        f'<line x1="{x0+w}" y1="{y0}" x2="{x0+w}" y2="{y0+h}" stroke="#2dd4bf" stroke-width="2.5"/>'
+        f'<line x1="{x0}" y1="{y0}" x2="{x0}" y2="{y0+h}" stroke="#2dd4bf" stroke-width="2.5"/>'
+    )
+    if reason != "EDGE_NG":
+        lines_svg += f'<line x1="{x0}" y1="{y0+h}" x2="{x0+w}" y2="{y0+h}" stroke="#2dd4bf" stroke-width="2.5"/>'
+
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="440" height="340" viewBox="0 0 440 340">
+  <rect width="440" height="340" fill="#0f172a"/>
+  <rect x="20" y="34" width="400" height="286" fill="#1e293b" stroke="{roi_col}" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect x="{x0}" y="{y0}" width="{w}" height="{h}" fill="#475569" stroke="{part_stroke}" stroke-width="2" rx="4"/>
+  <circle cx="{cx}" cy="{cy}" r="18" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+  {notch}
+  {lines_svg}
+  {defect_svg}
+  <line x1="{cx-8}" y1="{cy}" x2="{cx+8}" y2="{cy}" stroke="#facc15" stroke-width="2"/>
+  <line x1="{cx}" y1="{cy-8}" x2="{cx}" y2="{cy+8}" stroke="#facc15" stroke-width="2"/>
+  <rect x="0" y="0" width="440" height="28" fill="#020617"/>
+  <text x="10" y="18" fill="#e2e8f0" font-size="12" font-family="monospace">{part_code} | LSD:{seg_cnt}</text>
+  <rect x="330" y="3" width="102" height="22" fill="{badge_bg}" rx="3"/>
+  <text x="338" y="18" fill="#ffffff" font-size="12" font-weight="bold" font-family="monospace">{status} [{reason}]</text>
+</svg>'''
+
+
+def seed_initial_demo_data():
+    """初始化 6 条示范流水数据，确保首次打开即呈现完整图表与留证画廊。"""
+    samples = [
+        (1, "P00001", "2026-12-03 14:20:11", "OK", "PASS", 31820, 742, 0.726, 1.27, 8, 0, 38.4, None),
+        (2, "P00002", "2026-12-03 14:20:45", "NG", "DEFECT_LOC", 28940, 788, 0.585, 1.28, 7, 1, 41.2, (240, 110, 56, 56)),
+        (3, "P00003", "2026-12-03 14:21:18", "OK", "PASS", 31650, 738, 0.730, 1.28, 8, 0, 37.9, None),
+        (4, "P00004", "2026-12-03 14:22:03", "NG", "EDGE_NG", 31120, 765, 0.668, 1.29, 5, 0, 42.6, None),
+        (5, "P00005", "2026-12-03 14:22:39", "NG", "AREA_NG", 19450, 564, 0.768, 1.26, 8, 0, 39.1, None),
+        (6, "P00006", "2026-12-03 14:23:12", "OK", "PASS", 31910, 745, 0.722, 1.27, 8, 0, 36.8, None),
+    ]
+    with open(CSV_PATH, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(CSV_HEADERS)
+        for sid, code, ts, st, rsn, area, perim, circ, asp, segs, defs, cyc, dbox in samples:
+            img_name = f"{code}_{st}.svg"
+            svg_content = _make_svg_snapshot(code, st, rsn, dbox, segs)
+            with open(os.path.join(IMAGES_DIR, img_name), "w", encoding="utf-8") as imgf:
+                imgf.write(svg_content)
+            writer.writerow([sid, code, ts, st, rsn, area, perim, circ, asp, segs, defs, cyc, img_name, "demo"])
+
+
+def read_records():
+    ensure_storage()
+    records = []
+    with ARCHIVE_LOCK:
+        with open(CSV_PATH, "r", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                try:
+                    records.append({
+                        "seq_id": int(row.get("seq_id", 0)),
+                        "part_code": row.get("part_code", ""),
+                        "timestamp": row.get("timestamp", ""),
+                        "status": row.get("status", "OK"),
+                        "reason": row.get("reason", "PASS"),
+                        "area": int(float(row.get("area", 0))),
+                        "perim": int(float(row.get("perim", 0))),
+                        "circularity": float(row.get("circularity", 0)),
+                        "aspect": float(row.get("aspect", 0)),
+                        "seg_cnt": int(float(row.get("seg_cnt", 0))),
+                        "defects": int(float(row.get("defects", 0))),
+                        "cycle_ms": float(row.get("cycle_ms", 0)),
+                        "image_file": row.get("image_file", ""),
+                        "source": row.get("source", "demo"),
+                    })
+                except ValueError:
+                    continue
+    return records
+
+
+def append_archive_record(payload):
+    ensure_storage()
+    with ARCHIVE_LOCK:
+        max_id = 0
+        with open(CSV_PATH, "r", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                try:
+                    sid = int(row.get("seq_id", 0))
+                    if sid > max_id:
+                        max_id = sid
+                except ValueError:
+                    pass
+
+        next_id = max_id + 1
+        part_code = f"P{next_id:05d}"
+        status = "OK" if payload.get("status") == "OK" else "NG"
+        reason = str(payload.get("reason", "PASS"))[:24]
+        ts = time.strftime("%Y-%m-%d %H:%M:%S")
+        img_name = ""
+
+        data_url = payload.get("image_data_url", "")
+        if data_url and "," in data_url:
+            header, b64_data = data_url.split(",", 1)
+            ext = "jpg" if "jpeg" in header or "jpg" in header else "png"
+            img_name = f"{part_code}_{status}.{ext}"
+            img_path = os.path.join(IMAGES_DIR, img_name)
+            with open(img_path, "wb") as imgf:
+                imgf.write(base64.b64decode(b64_data))
+
+        row_dict = {
+            "seq_id": next_id,
+            "part_code": part_code,
+            "timestamp": ts,
+            "status": status,
+            "reason": reason,
+            "area": int(payload.get("area", 0)),
+            "perim": int(payload.get("perim", 0)),
+            "circularity": round(float(payload.get("circularity", 0.0)), 3),
+            "aspect": round(float(payload.get("aspect", 0.0)), 3),
+            "seg_cnt": int(payload.get("seg_cnt", 0)),
+            "defects": int(payload.get("defects", 0)),
+            "cycle_ms": round(float(payload.get("cycle_ms", 0.0)), 1),
+            "image_file": img_name,
+            "source": str(payload.get("source", "sim")),
+        }
+
+        with open(CSV_PATH, "a", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow([row_dict[k] for k in CSV_HEADERS])
+
+        return row_dict
+
+
+def sync_from_k230d_board(port="COM9"):
+    """尝试通过串口从 K230D BOX 拉取 /data/qc_case2 或 /sdcard/qc_case2 的真机数据。"""
+    try:
+        import serial
+    except ImportError:
+        return {"ok": False, "code": "NO_PYSERIAL", "message": "后端未安装 pyserial，请使用 uv run --with pyserial 启动或使用网页演示模式。"}
+
+    try:
+        ser = serial.Serial(port, 115200, timeout=1.5)
+    except Exception as e:
+        err_msg = str(e)
+        if "PermissionError" in err_msg or "拒绝访问" in err_msg or "Access" in err_msg:
+            return {
+                "ok": False,
+                "code": "PORT_BUSY",
+                "message": f"{port} 正被 CanMV IDE 占用。请先在 CanMV IDE 左下角点击「断开连接」，再点击此处同步真机数据。"
+            }
+        return {"ok": False, "code": "PORT_ERR", "message": f"无法打开串口 {port}: {err_msg}"}
+
+    try:
+        ser.write(b"\r\x03\x03\r")
+        time.sleep(0.35)
+        ser.read_all()
+
+        probe_cmd = (
+            "import uos, ujson; "
+            "dirs = ['/sdcard/qc_box_v3', '/data/qc_box_v3', '/sdcard/qc_case2']; "
+            "hit = [d for d in dirs if d.split('/')[-1] in uos.listdir('/' + d.split('/')[1])]; "
+            "print('__SYNC_DIR__:' + ujson.dumps(hit))\r\n"
+        )
+        ser.write(probe_cmd.encode("utf-8"))
+        time.sleep(0.6)
+        raw = ser.read_all().decode("utf-8", errors="replace")
+
+        target_dir = None
+        for line in raw.splitlines():
+            if "__SYNC_DIR__:" in line:
+                arr = json.loads(line.split("__SYNC_DIR__:", 1)[1].strip())
+                if arr:
+                    target_dir = arr[0]
+                    break
+
+        if not target_dir:
+            return {
+                "ok": False,
+                "code": "NO_BOARD_DATA",
+                "message": "已连通 K230D BOX，但板载 /sdcard/qc_box_v3 等目录尚无质检存档数据。请先运行板端脚本并触发至少一次质检存档。"
+            }
+
+        # 读取板端 qc_log.csv
+        read_csv_cmd = (
+            f"import ubinascii; "
+            f"data = open('{target_dir}/qc_log.csv', 'rb').read(); "
+            f"print('__CSV_B64__:' + ubinascii.b2a_base64(data).decode().strip())\r\n"
+        )
+        ser.write(read_csv_cmd.encode("utf-8"))
+        time.sleep(0.8)
+        csv_raw = ser.read_all().decode("utf-8", errors="replace")
+        csv_b64 = ""
+        for line in csv_raw.splitlines():
+            if "__CSV_B64__:" in line:
+                csv_b64 = line.split("__CSV_B64__:", 1)[1].strip()
+                break
+
+        if not csv_b64:
+            return {"ok": False, "code": "READ_CSV_FAIL", "message": "找到板端目录，但读取 qc_log.csv 失败。"}
+
+        board_csv_text = base64.b64decode(csv_b64).decode("utf-8", errors="replace")
+        board_rows = list(csv.DictReader(board_csv_text.splitlines()))
+
+        # 列出并下载板端图片
+        ls_cmd = f"import uos, ujson; print('__IMGS__:' + ujson.dumps(uos.listdir('{target_dir}/images')))\r\n"
+        ser.write(ls_cmd.encode("utf-8"))
+        time.sleep(0.5)
+        ls_raw = ser.read_all().decode("utf-8", errors="replace")
+        board_imgs = []
+        for line in ls_raw.splitlines():
+            if "__IMGS__:" in line:
+                board_imgs = json.loads(line.split("__IMGS__:", 1)[1].strip())
+                break
+
+        downloaded_imgs = set()
+        for img_name in board_imgs[:30]:
+            local_path = os.path.join(IMAGES_DIR, "k230d_" + img_name)
+            if os.path.isfile(local_path) and os.path.getsize(local_path) > 0:
+                downloaded_imgs.add(img_name)
+                continue
+            fetch_cmd = (
+                f"import ubinascii; "
+                f"b = open('{target_dir}/images/{img_name}', 'rb').read(); "
+                f"print('__IMG_START__'); print(ubinascii.b2a_base64(b).decode().replace('\\n','')); print('__IMG_END__')\r\n"
+            )
+            ser.write(fetch_cmd.encode("utf-8"))
+            buf = ""
+            deadline = time.time() + 4.0
+            while time.time() < deadline:
+                chunk = ser.read_all().decode("utf-8", errors="replace")
+                if chunk:
+                    buf += chunk
+                    if "__IMG_END__" in buf:
+                        break
+                time.sleep(0.08)
+            if "__IMG_START__" in buf and "__IMG_END__" in buf:
+                b64_part = buf.split("__IMG_START__", 1)[1].split("__IMG_END__", 1)[0].strip()
+                try:
+                    img_bytes = base64.b64decode(b64_part)
+                    with open(local_path, "wb") as out_f:
+                        out_f.write(img_bytes)
+                    downloaded_imgs.add(img_name)
+                except Exception:
+                    pass
+
+        with ARCHIVE_LOCK:
+            with open(CSV_PATH, "w", newline="", encoding="utf-8") as f:
+                writer = csv.writer(f)
+                writer.writerow(CSV_HEADERS)
+                for r in board_rows:
+                    code = r.get("part_code", "")
+                    st = r.get("status", "OK")
+                    orig_img = f"{code}_{st}.jpg"
+                    local_img = ("k230d_" + orig_img) if orig_img in downloaded_imgs else ""
+                    writer.writerow([
+                        r.get("seq_id", 0), code, f"板端tick {r.get('tick_ms', '')}",
+                        st, r.get("reason", ""), r.get("area", 0), r.get("perim", 0),
+                        r.get("circularity", 0), r.get("aspect", 0), r.get("seg_cnt", 0),
+                        r.get("defects", 0), r.get("cycle_ms", 0), local_img, "k230d"
+                    ])
+
+        return {
+            "ok": True,
+            "board_dir": target_dir,
+            "synced_records": len(board_rows),
+            "synced_images": len(downloaded_imgs),
+            "message": f"已成功从 K230D ({target_dir}) 同步 {len(board_rows)} 条真机记录与 {len(downloaded_imgs)} 张留证图像。"
+        }
+    except Exception as e:
+        return {"ok": False, "code": "SYNC_ERR", "message": f"同步过程异常: {e}"}
+    finally:
+        try:
+            ser.close()
+        except Exception:
+            pass
+
+
+class BoardStreamReceiver:
+    """在本机端通过 COM9 运行板端脚本并实时接收回传的 JPEG 图像与台账数据（不写板载存储）。"""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.running = False
+        self.port = "COM9"
+        self.ser = None
+        self.thread = None
+        self.rx_count = 0
+        self.last_msg = "未启动"
+        self.error = ""
+        self.preview_b64 = ""
+        self.preview_ts = 0
+
+    def get_status(self):
+        with self.lock:
+            return {
+                "ok": True,
+                "running": self.running,
+                "port": self.port,
+                "rx_count": self.rx_count,
+                "last_msg": self.last_msg,
+                "error": self.error,
+                "has_preview": bool(self.preview_b64),
+            }
+
+    def get_preview(self):
+        with self.lock:
+            return {
+                "ok": True,
+                "running": self.running,
+                "image_data_url": f"data:image/jpeg;base64,{self.preview_b64}" if self.preview_b64 else "",
+                "ts": self.preview_ts,
+                "last_msg": self.last_msg,
+            }
+
+    def send_cmd(self, cmd):
+        with self.lock:
+            if not self.running or self.ser is None:
+                return {"ok": False, "message": "请先点击右上角「连接 K230D 实时回传本机」"}
+            try:
+                self.ser.write((cmd.strip() + "\r\n").encode("utf-8"))
+                return {"ok": True, "message": f"已下发指令 {cmd}"}
+            except Exception as e:
+                return {"ok": False, "message": f"下发指令失败: {e}"}
+
+    def start(self, port="COM9"):
+        with self.lock:
+            if self.running:
+                return {"ok": True, "message": "实时接收已在运行中", "running": True}
+            try:
+                import serial
+            except ImportError:
+                return {"ok": False, "message": "缺少 pyserial，请用 uv run --with pyserial python server.py 启动"}
+
+            if not os.path.exists(BOARD_CODE_PATH):
+                return {"ok": False, "message": f"找不到板端源码: {BOARD_CODE_PATH}"}
+
+            try:
+                ser = serial.Serial(port, 115200, timeout=0.4, write_timeout=2.0)
+            except Exception as e:
+                err = str(e)
+                if "PermissionError" in err or "拒绝访问" in err or "Access" in err:
+                    return {
+                        "ok": False,
+                        "message": f"{port} 正被 CanMV IDE 占用，请先在 CanMV IDE 左下角点击「断开连接」，再点击此处实时接收。"
+                    }
+                return {"ok": False, "message": f"无法打开 {port}: {err}"}
+
+            # 读取本机当前最大流水号，确保板端回传编号无缝递增无重
+            next_seq = 1
+            for r in read_records():
+                if r["seq_id"] >= next_seq:
+                    next_seq = r["seq_id"] + 1
+
+            with open(BOARD_CODE_PATH, "r", encoding="utf-8") as f:
+                board_src = (
+                    f.read()
+                    .replace("HostStreamArchive(start_seq=1)", f"HostStreamArchive(start_seq={next_seq})")
+                    .replace("to_ide=True", "to_ide=False")
+                )
+
+            try:
+                ser.write(b"\r\x03\x03\r")
+                time.sleep(0.3)
+                ser.read_all()
+                ser.write(b"\x01")
+                time.sleep(0.2)
+                ser.read_all()
+                raw_bytes = board_src.encode("utf-8")
+                for i in range(0, len(raw_bytes), 512):
+                    ser.write(raw_bytes[i:i + 512])
+                    time.sleep(0.025)
+                ser.write(b"\x04")
+            except Exception as e:
+                ser.close()
+                return {"ok": False, "message": f"下发板端脚本失败: {e}"}
+
+            self.ser = ser
+            self.port = port
+            self.running = True
+            self.rx_count = 0
+            self.error = ""
+            self.last_msg = f"已在 {port} 启动，等待按键或异常件回传..."
+            self.thread = threading.Thread(target=self._reader_loop, daemon=True)
+            self.thread.start()
+            return {"ok": True, "message": f"已连接 {port} 并启动板端质检，所有图像将直接存回本机！", "running": True}
+
+    def _reader_loop(self):
+        buf = ""
+        while True:
+            with self.lock:
+                if not self.running or self.ser is None:
+                    break
+                ser = self.ser
+            try:
+                chunk = ser.read(4096)
+                if chunk:
+                    buf += chunk.decode("utf-8", errors="replace")
+                    while "\n" in buf:
+                        line, buf = buf.split("\n", 1)
+                        line = line.strip()
+                        if "__PC_ARCHIVE__:" in line and "__IMG_B64__:" in line and "__END__" in line:
+                            self._handle_archive_line(line)
+                        elif "__PC_PREVIEW__:" in line and "__END__" in line:
+                            pv = line.split("__PC_PREVIEW__:", 1)[1].split("__END__", 1)[0].strip()
+                            if pv:
+                                with self.lock:
+                                    self.preview_b64 = pv
+                                    self.preview_ts = time.time()
+                        elif line and not line.startswith("OK"):
+                            with self.lock:
+                                self.last_msg = line[:80]
+                else:
+                    time.sleep(0.05)
+            except Exception as e:
+                with self.lock:
+                    self.error = str(e)
+                    self.running = False
+                break
+
+    def _handle_archive_line(self, line):
+        try:
+            payload_part = line.split("__PC_ARCHIVE__:", 1)[1]
+            meta_str, rest = payload_part.split("__IMG_B64__:", 1)
+            b64_str = rest.split("__END__", 1)[0].strip()
+            meta = json.loads(meta_str)
+            data_url = f"data:image/jpeg;base64,{b64_str}" if b64_str else ""
+            append_archive_record({
+                "status": meta.get("status", "NG"),
+                "reason": meta.get("reason", ""),
+                "area": meta.get("area", 0),
+                "perim": meta.get("perim", 0),
+                "circularity": meta.get("circularity", 0),
+                "aspect": meta.get("aspect", 0),
+                "seg_cnt": meta.get("seg_cnt", 0),
+                "defects": meta.get("defects", 0),
+                "cycle_ms": meta.get("cycle_ms", 0),
+                "image_data_url": data_url,
+                "source": "k230d",
+            })
+            with self.lock:
+                self.rx_count += 1
+                self.last_msg = f"已接收 {meta.get('part_code')} ({meta.get('status')} · {meta.get('reason')})"
+        except Exception as e:
+            with self.lock:
+                self.error = f"解析回传帧失败: {e}"
+
+    def stop(self):
+        with self.lock:
+            self.running = False
+            if self.ser is not None:
+                try:
+                    self.ser.write(b"\r\x03\x03\r")
+                    time.sleep(0.2)
+                    self.ser.write(b"\x02")
+                    self.ser.close()
+                except Exception:
+                    pass
+                self.ser = None
+            self.last_msg = "已断开实时接收"
+        return {"ok": True, "message": "已停止板端质检并释放串口", "running": False}
+
+
+STREAM_RECEIVER = BoardStreamReceiver()
+
+
+class ShowcaseHandler(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+        super().end_headers()
+
+    def translate_path(self, path):
+        parsed = urlparse(path).path
+        if parsed.startswith("/qc_images/"):
+            fname = os.path.basename(parsed[len("/qc_images/"):])
+            return os.path.join(IMAGES_DIR, fname)
+        rel = parsed.lstrip("/") or "index.html"
+        return os.path.join(BASE_DIR, rel)
+
+    def _send_json(self, data, status=200):
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        parsed = urlparse(self.path).path
+        if parsed == "/api/records":
+            records = read_records()
+            return self._send_json({"ok": True, "records": records})
+
+        if parsed == "/api/stream-status":
+            return self._send_json(STREAM_RECEIVER.get_status())
+
+        if parsed == "/api/preview":
+            return self._send_json(STREAM_RECEIVER.get_preview())
+
+        if parsed == "/api/board-code":
+            code = ""
+            if os.path.exists(BOARD_CODE_PATH):
+                with open(BOARD_CODE_PATH, "r", encoding="utf-8") as f:
+                    code = f.read()
+            return self._send_json({"ok": True, "path": BOARD_CODE_PATH, "code": code})
+
+        if parsed == "/api/export-csv":
+            ensure_storage()
+            with open(CSV_PATH, "rb") as f:
+                data = f.read()
+            if not data.startswith(b"\xef\xbb\xbf"):
+                data = b"\xef\xbb\xbf" + data
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="k230d_qc_log.csv"')
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
+        if parsed.startswith("/qc_images/"):
+            fpath = self.translate_path(self.path)
+            if not os.path.isfile(fpath):
+                self.send_error(404, "Image not found")
+                return
+            ctype, _ = mimetypes.guess_type(fpath)
+            with open(fpath, "rb") as f:
+                data = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", ctype or "application/octet-stream")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+
+        return super().do_GET()
+
+    def do_POST(self):
+        parsed = urlparse(self.path).path
+        length = int(self.headers.get("Content-Length", 0) or 0)
+        raw_body = self.rfile.read(length) if length > 0 else b"{}"
+        try:
+            payload = json.loads(raw_body.decode("utf-8"))
+        except Exception:
+            payload = {}
+
+        if parsed == "/api/archive":
+            record = append_archive_record(payload)
+            return self._send_json({"ok": True, "record": record})
+
+        if parsed == "/api/sync-board":
+            port = payload.get("port", "COM9")
+            result = sync_from_k230d_board(port)
+            return self._send_json(result)
+
+        if parsed == "/api/stream-start":
+            port = payload.get("port", "COM9")
+            return self._send_json(STREAM_RECEIVER.start(port))
+
+        if parsed == "/api/stream-stop":
+            return self._send_json(STREAM_RECEIVER.stop())
+
+        if parsed == "/api/remote-cmd":
+            cmd = str(payload.get("cmd", "")).strip()
+            return self._send_json(STREAM_RECEIVER.send_cmd(cmd))
+
+        if parsed == "/api/reset-demo":
+            with ARCHIVE_LOCK:
+                for fn in os.listdir(IMAGES_DIR):
+                    try:
+                        os.remove(os.path.join(IMAGES_DIR, fn))
+                    except OSError:
+                        pass
+                seed_initial_demo_data()
+            return self._send_json({"ok": True, "records": read_records()})
+
+        if parsed == "/api/clear-all":
+            with ARCHIVE_LOCK:
+                for fn in os.listdir(IMAGES_DIR):
+                    try:
+                        os.remove(os.path.join(IMAGES_DIR, fn))
+                    except OSError:
+                        pass
+                with open(CSV_PATH, "w", newline="", encoding="utf-8") as f:
+                    writer = csv.writer(f)
+                    writer.writerow(CSV_HEADERS)
+            with STREAM_RECEIVER.lock:
+                STREAM_RECEIVER.rx_count = 0
+            return self._send_json({"ok": True, "records": []})
+
+        self._send_json({"ok": False, "message": "Unknown endpoint"}, status=404)
+
+    def log_message(self, fmt, *args):
+        pass
+
+
+def main():
+    ensure_storage()
+    host = "0.0.0.0"
+    port = 8090
+    server = ThreadingHTTPServer((host, port), ShowcaseHandler)
+    print(f"K230D 质检仪展示网站已启动: http://127.0.0.1:{port} (局域网监听 0.0.0.0:{port})")
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

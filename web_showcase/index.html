@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>K230D BOX · 零件几何特征综合质检仪</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- 顶部导航栏 -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">K230D</div>
+      <div>
+        <h1>零件几何特征综合质检仪</h1>
+        <p class="subtitle">正点原子 DNK230D (CanMV) · 嵌入式人工智能案例 2 展示平台</p>
+      </div>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="live">实时质检演示台</button>
+      <button class="tab-btn" data-tab="analytics">产线统计与台账</button>
+      <button class="tab-btn" data-tab="gallery">留证画廊</button>
+      <button class="tab-btn" data-tab="eval">F2-1 准确率评测</button>
+      <button class="tab-btn" data-tab="architecture">系统架构与源码</button>
+    </nav>
+
+    <div class="topbar-actions">
+      <button id="btnLivePoll" class="hw-pill" title="点击暂停/恢复每 2 秒实时刷新页面数据与源码" style="cursor:pointer;">
+        <span id="livePollDot" class="dot pulse"></span><span id="livePollText">实时更新: 开启 (2s)</span>
+      </button>
+      <button id="btnStreamBoard" class="btn btn-primary" title="通过 COM9 运行板端程序并将图片直接传回本机保存（需先在 CanMV IDE 断开连接）">
+        连接 K230D 实时回传本机
+      </button>
+      <button id="btnClearAll" class="btn btn-outline" title="清空所有台账与留证图片，从 P00001 重新开始演示">
+        清空重新演示
+      </button>
+      <button id="btnAutoBoardSync" class="btn btn-sm btn-outline hidden" title="备用">
+        自动拉取板端: 关
+      </button>
+      <button id="btnSyncBoard" class="btn btn-outline hidden" title="备用">
+        同步 K230D 真机数据
+      </button>
+    </div>
+  </header>
+
+  <!-- 全局提示条 -->
+  <div id="toastBanner" class="toast hidden"></div>
+
+  <main class="container">
+    <!-- ==================== 视图 1：实时质检演示台 ==================== -->
+    <section id="tab-live" class="tab-panel active">
+      <div class="live-grid">
+        <!-- 左侧：视觉检测主视窗与控制条 -->
+        <div class="card viewport-card">
+          <div class="card-header">
+            <div class="header-title">
+              <span class="tag-pill">实时视觉闭环</span>
+              <h2>640×480 在线检测视窗（Canvas 实时像素管道）</h2>
+            </div>
+            <div class="viewport-status">
+              <span id="liveCycleBadge" class="chip chip-info">节拍: -- ms</span>
+              <span id="liveThroughputBadge" class="chip chip-cyan">吞吐: -- 件/s</span>
+            </div>
+          </div>
+
+          <div class="canvas-wrap">
+            <canvas id="inspectCanvas" width="640" height="480"></canvas>
+            <video id="webcamVideo" autoplay playsinline muted class="hidden"></video>
+          </div>
+
+          <!-- 交互控制面板 -->
+          <div class="controls-bar">
+            <div class="control-group">
+              <label>样件场景切换（快速演示缺陷）：</label>
+              <div class="btn-group" id="presetButtons">
+                <button class="btn btn-sm active" data-preset="ok">标准合格件</button>
+                <button class="btn btn-sm" data-preset="missing">缺料/缺角件</button>
+                <button class="btn btn-sm" data-preset="broken_edge">断边/缺边件</button>
+                <button class="btn btn-sm" data-preset="oversize">尺寸超差件</button>
+                <button class="btn btn-sm" data-preset="skew">变形/圆度异常</button>
+              </div>
+            </div>
+
+            <div class="control-row">
+              <div class="control-group">
+                <label for="lightSlider">环境光照模拟 (F2-2)：<strong id="lightLabel">正常 (0%)</strong></label>
+                <input id="lightSlider" type="range" min="-85" max="85" value="0" />
+              </div>
+
+              <div class="control-toggles">
+                <label class="switch-label">
+                  <input id="chkLightComp" type="checkbox" checked />
+                  <span>自适应光照补偿 (KEY2)</span>
+                </label>
+                <label class="switch-label">
+                  <input id="chkEdges" type="checkbox" checked />
+                  <span>Canny 轮廓叠加</span>
+                </label>
+                <label class="switch-label">
+                  <input id="chkSegments" type="checkbox" checked />
+                  <span>LSD 棱边检测</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="action-bar">
+              <div class="action-left">
+                <button id="btnCalibrate" class="btn btn-primary">标定为标准模板 (KEY0)</button>
+                <button id="btnArchiveNow" class="btn btn-accent">质检编号并存档 (KEY1)</button>
+                <label class="btn btn-outline upload-label">
+                  导入本地零件图
+                  <input id="fileUpload" type="file" accept="image/*" hidden />
+                </label>
+                <button id="btnToggleCam" class="btn btn-outline">开启电脑摄像头</button>
+                <button id="btnDragRoi" class="btn btn-outline">拖拽框选 ROI</button>
+                <button id="btnResetRoi" class="btn btn-sm btn-outline">重置 ROI</button>
+              </div>
+              <span id="tplStatusText" class="muted-text">模板状态：已加载默认标准件</span>
+            </div>
+
+            <!-- 物理尺寸标定 + 多零件模板库 + 语音预警 -->
+            <div class="extra-tools-bar">
+              <div class="tool-inline">
+                <span>物理标定 (mm):</span>
+                <input id="inpRefMm" type="number" min="1" max="500" step="0.5" value="50" class="mini-input" title="输入当前样件实际宽度(mm)" />
+                <button id="btnCalibMm" class="btn btn-sm">标定比例尺</button>
+                <span id="lblScaleMm" class="muted-text">未标定(仅px)</span>
+              </div>
+              <div class="tool-inline">
+                <span>模板库:</span>
+                <select id="selTemplateSlot" class="mini-select">
+                  <option value="A">槽位 A · 钣金件</option>
+                  <option value="B">槽位 B · 轴类件</option>
+                  <option value="C">槽位 C · 型材件</option>
+                </select>
+                <button id="btnSaveSlot" class="btn btn-sm">存入槽位</button>
+                <button id="btnLoadSlot" class="btn btn-sm">切换加载</button>
+              </div>
+              <div class="tool-inline">
+                <button id="btnVoiceAlert" class="btn btn-sm active">语音预警: 开</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右侧：工业质检仪表盘 -->
+        <aside class="card dashboard-card">
+          <div class="result-banner ok" id="resultBanner">
+            <div>
+              <div class="result-sub">综合判定结论</div>
+              <div class="result-main" id="resultMain">OK · PASS</div>
+            </div>
+            <div class="result-code" id="resultLastCode">最新号: --</div>
+          </div>
+
+          <div class="metrics-section">
+            <h3>几何特征量化指标 (F2-1)</h3>
+
+            <div class="metric-item">
+              <div class="metric-head">
+                <span>轮廓面积 (Area)</span>
+                <strong id="mAreaVal">-- px</strong>
+              </div>
+              <div class="bar-track"><div class="bar-fill" id="mAreaBar"></div></div>
+              <div class="metric-foot" id="mAreaDiff">公差 ±12%</div>
+            </div>
+
+            <div class="metric-item">
+              <div class="metric-head">
+                <span>轮廓周长 (Perimeter)</span>
+                <strong id="mPerimVal">-- px</strong>
+              </div>
+              <div class="bar-track"><div class="bar-fill" id="mPerimBar"></div></div>
+              <div class="metric-foot" id="mPerimDiff">公差 ±15%</div>
+            </div>
+
+            <div class="metric-item">
+              <div class="metric-head">
+                <span>圆度 (Circularity)</span>
+                <strong id="mCircVal">--</strong>
+              </div>
+              <div class="bar-track"><div class="bar-fill" id="mCircBar"></div></div>
+              <div class="metric-foot" id="mCircDiff">公差 ±0.18</div>
+            </div>
+
+            <div class="metric-item">
+              <div class="metric-head">
+                <span>长宽比 (Aspect Ratio)</span>
+                <strong id="mAspectVal">--</strong>
+              </div>
+              <div class="bar-track"><div class="bar-fill" id="mAspectBar"></div></div>
+              <div class="metric-foot" id="mAspectDiff">公差 ±0.20</div>
+            </div>
+
+            <div class="metric-item">
+              <div class="metric-head">
+                <span>直线棱边数 (LSD Segments)</span>
+                <strong id="mSegVal">--</strong>
+              </div>
+              <div class="bar-track"><div class="bar-fill" id="mSegBar"></div></div>
+              <div class="metric-foot" id="mSegDiff">完整度核验</div>
+            </div>
+          </div>
+
+          <div class="defect-box-summary">
+            <h3>缺料与缺陷定位 (任务 3)</h3>
+            <div id="defectSummaryText" class="defect-status clean">未发现局部缺料或多余毛刺</div>
+          </div>
+
+          <div class="mini-kpi-grid">
+            <div class="mini-kpi">
+              <span>累计存档</span>
+              <strong id="sideTotalCnt">0</strong>
+            </div>
+            <div class="mini-kpi">
+              <span>产线良率</span>
+              <strong id="sideYieldRate">--%</strong>
+            </div>
+          </div>
+
+          <!-- K230D BOX 实时投屏与远程遥控面板 -->
+          <div class="board-mirror-box">
+            <div class="board-mirror-head">
+              <h3>K230D 实时投屏 & 远程遥控</h3>
+              <span id="boardPreviewState" class="muted-text">未联机</span>
+            </div>
+            <div class="board-mirror-frame">
+              <img id="boardPreviewImg" class="hidden" alt="K230D 实时投屏" />
+              <div id="boardPreviewEmpty" class="muted-text">点击顶部「连接 K230D 实时回传本机」后可同步观看板端画面</div>
+            </div>
+            <div class="remote-btn-grid">
+              <button class="btn btn-sm" data-rcmd="CMD:K0">远程标定 K0</button>
+              <button class="btn btn-sm" data-rcmd="CMD:K1">远程抓拍 K1</button>
+              <button class="btn btn-sm" data-rcmd="CMD:K2">切换光照 K2</button>
+              <button id="btnAutoCountMode" class="btn btn-sm">自动计件: 关</button>
+              <button id="btnBeepToggle" class="btn btn-sm active">蜂鸣报警: 开</button>
+              <button id="btnAiToggle" class="btn btn-sm">KPU 双模: 关</button>
+            </div>
+            <!-- 网页实时调公差（同步下发至板端） -->
+            <div class="tol-tune-box">
+              <div class="tol-tune-head">
+                <span>公差动态调节（实时下发 K230D）</span>
+                <button id="btnApplyTol" class="btn btn-sm btn-outline">下发到板子</button>
+              </div>
+              <div class="tol-grid">
+                <label>面积 ±<b id="lblTolArea">12</b>%<input id="rngTolArea" type="range" min="5" max="30" value="12" /></label>
+                <label>周长 ±<b id="lblTolPerim">15</b>%<input id="rngTolPerim" type="range" min="5" max="35" value="15" /></label>
+                <label>圆度 ±<b id="lblTolCirc">0.18</b><input id="rngTolCirc" type="range" min="5" max="35" value="18" /></label>
+                <label>缺料阈值 <b id="lblTolDiff">65</b><input id="rngTolDiff" type="range" min="30" max="110" value="65" /></label>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 2：产线统计与可追溯台账 ==================== -->
+    <section id="tab-analytics" class="tab-panel">
+      <div class="kpi-row">
+        <div class="card kpi-card">
+          <div class="kpi-label">累计质检归档件数 (F2-3)</div>
+          <div class="kpi-value" id="kpiTotal">0</div>
+          <div class="kpi-note">编号连续递增、无重号可追溯</div>
+        </div>
+        <div class="card kpi-card">
+          <div class="kpi-label">综合合格率 (Yield)</div>
+          <div class="kpi-value text-green" id="kpiYield">--%</div>
+          <div class="kpi-note" id="kpiOkNgSplit">OK: 0 / NG: 0</div>
+        </div>
+        <div class="card kpi-card">
+          <div class="kpi-label">平均单件节拍 (Timer)</div>
+          <div class="kpi-value text-cyan" id="kpiAvgCycle">-- ms</div>
+          <div class="kpi-note" id="kpiThroughput">吞吐率: -- 件/s</div>
+        </div>
+        <div class="card kpi-card">
+          <div class="kpi-label">不合格留证拦截数</div>
+          <div class="kpi-value text-red" id="kpiNgCount">0</div>
+          <div class="kpi-note">自动保存缺陷图与全量指标</div>
+        </div>
+      </div>
+
+      <div class="charts-row">
+        <div class="card chart-card">
+          <div class="card-header">
+            <h3>单件处理节拍趋势 (ms)</h3>
+            <span class="muted-text">最近 20 件实时耗时</span>
+          </div>
+          <canvas id="cycleChartCanvas" width="640" height="155"></canvas>
+        </div>
+        <div class="card chart-card">
+          <div class="card-header">
+            <h3>缺陷类型分布统计</h3>
+            <span class="muted-text">PASS / 缺料 / 断边 / 超差</span>
+          </div>
+          <canvas id="reasonChartCanvas" width="440" height="155"></canvas>
+        </div>
+      </div>
+
+      <div class="card table-card">
+        <div class="card-header">
+          <div>
+            <h3>批量件唯一编号追溯台账 (qc_log.csv)</h3>
+            <p class="muted-text">每件均记录编号、判定结论、几何指标、耗时与图像源文件</p>
+          </div>
+          <div class="table-actions">
+            <button id="btnExportReport" class="btn btn-sm btn-accent">生成质检报告</button>
+            <button id="btnResetDemo" class="btn btn-sm btn-outline">恢复初始演示数据</button>
+            <a href="/api/export-csv" class="btn btn-sm btn-primary">导出 CSV 台账</a>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>流水号</th>
+                <th>件号</th>
+                <th>时间 / Tick</th>
+                <th>判定</th>
+                <th>原因</th>
+                <th>面积</th>
+                <th>周长</th>
+                <th>圆度</th>
+                <th>长宽比</th>
+                <th>棱边</th>
+                <th>耗时</th>
+                <th>来源</th>
+                <th>留证预览</th>
+              </tr>
+            </thead>
+            <tbody id="recordsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 3：不合格留证画廊 ==================== -->
+    <section id="tab-gallery" class="tab-panel">
+      <div class="card gallery-toolbar">
+        <div>
+          <h2>异常件与留证图像档案馆</h2>
+          <p class="muted-text">支持查看红框标定的缺料现场图、板端真机同步图像及网页仿真归档图像</p>
+        </div>
+        <div class="btn-group" id="galleryFilterBtns">
+          <button class="btn btn-sm active" data-filter="ALL">全部档案</button>
+          <button class="btn btn-sm" data-filter="NG">仅不合格 (NG)</button>
+          <button class="btn btn-sm" data-filter="OK">仅合格 (OK)</button>
+          <button class="btn btn-sm" data-filter="k230d">仅 K230D 真机</button>
+        </div>
+      </div>
+      <div id="galleryGrid" class="gallery-grid"></div>
+    </section>
+
+    <!-- ==================== 视图 4：F2-1 批量样件准确率评测 ==================== -->
+    <section id="tab-eval" class="tab-panel">
+      <div class="card gallery-toolbar">
+        <div>
+          <h2>F2-1 批量样件准确率自动评测（考核指标：一致率 ≥ 95%）</h2>
+          <p class="muted-text">支持一键运行 20 件多光照/多缺陷标准评测集，或批量导入带 ok/ng 文件名标签的实拍图片</p>
+        </div>
+        <div class="table-actions">
+          <button id="btnRunBuiltinEval" class="btn btn-primary">一键评测 20 件标准+缺陷集</button>
+          <label class="btn btn-outline upload-label">
+            导入带标签图片集 (文件名含 ok/ng)
+            <input id="evalFilesInput" type="file" accept="image/*" multiple hidden />
+          </label>
+        </div>
+      </div>
+
+      <div class="kpi-row">
+        <div class="card kpi-card">
+          <div class="kpi-label">评测样本总数</div>
+          <div class="kpi-value" id="evalTotal">0</div>
+          <div class="kpi-note">标准答案对比样本</div>
+        </div>
+        <div class="card kpi-card">
+          <div class="kpi-label">与标准答案一致率</div>
+          <div class="kpi-value text-green" id="evalAcc">--%</div>
+          <div class="kpi-note" id="evalPassBadge">等待运行评测（目标 ≥ 95%）</div>
+        </div>
+        <div class="card kpi-card">
+          <div class="kpi-label">混淆矩阵 (OK→OK / NG→NG)</div>
+          <div class="kpi-value text-cyan" id="evalMatrix">0 / 0</div>
+          <div class="kpi-note" id="evalErrSplit">误检(FP): 0 · 漏检(FN): 0</div>
+        </div>
+        <div class="card kpi-card">
+          <div class="kpi-label">平均单件评测耗时</div>
+          <div class="kpi-value" id="evalAvgMs">-- ms</div>
+          <div class="kpi-note">真实像素管道逐帧运算</div>
+        </div>
+      </div>
+
+      <div class="card table-card">
+        <div class="card-header">
+          <h3>逐件评测明细（预期标签 vs 算法判定）</h3>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th><th>样件名称</th><th>光照条件</th><th>标准答案</th><th>算法判定</th><th>判定原因</th><th>面积</th><th>圆度</th><th>一致</th>
+              </tr>
+            </thead>
+            <tbody id="evalTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 5：系统架构与板端源码 ==================== -->
+    <section id="tab-architecture" class="tab-panel">
+      <div class="arch-layout">
+        <div class="arch-left">
+          <div class="card">
+            <h3>硬件与软件处理流水线</h3>
+            <div class="pipeline-steps">
+              <div class="pipe-node">
+                <div class="pipe-num">01</div>
+                <div>
+                  <strong>MIPI GC2093 图像采集</strong>
+                  <p>640×480 RGB565 实时采集，自动曝光稳定基础亮度</p>
+                </div>
+              </div>
+              <div class="pipe-node">
+                <div class="pipe-num">02</div>
+                <div>
+                  <strong>自适应光照补偿 (F2-2)</strong>
+                  <p>全帧 2×2 mean_pooled 降采样 + 高斯滤波 + 基于 ROI 中位数与极值动态阈值</p>
+                </div>
+              </div>
+              <div class="pipe-node">
+                <div class="pipe-num">03</div>
+                <div>
+                  <strong>几何特征 + KPU AI 双模引擎 (任务 1~4)</strong>
+                  <p>Canny 轮廓 · Blobs 面积/周长/圆度 · 模板差分红框 · LSD 棱边 + 可选 nncase KPU 分类</p>
+                </div>
+              </div>
+              <div class="pipe-node">
+                <div class="pipe-num">04</div>
+                <div>
+                  <strong>声光报警、投屏与无重号回传 (任务 5 · F2-3)</strong>
+                  <p>PWM0 蜂鸣器报警 + Timer 心跳 + LCD 仪表盘 + 串口实时回传本机存储</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>案例 2 全任务验收矩阵</h3>
+            <ul class="checklist">
+              <li><span class="chk-ok">已完成</span> <strong>规定 1 轮廓实时叠加：</strong>Canny + 自动曝光 + LCD 实时显示</li>
+              <li><span class="chk-ok">已完成</span> <strong>规定 2 轮廓量化判废：</strong>Blobs 面积/周长超公差判 OK/NG</li>
+              <li><span class="chk-ok">已完成</span> <strong>规定 3 缺料定位：</strong>模板比对 + 腐蚀去抖 + 红框标出缺陷</li>
+              <li><span class="chk-ok">已完成</span> <strong>规定 4 直线棱边完整性：</strong>LSD <code>find_line_segments</code> 缺边/断边判废</li>
+              <li><span class="chk-ok">已完成</span> <strong>规定 5 节拍显示 + 留证：</strong>Timer + 吞吐率显示 + 自动保存异常帧</li>
+              <li><span class="chk-ok">已完成</span> <strong>自由 F2-1 量化指标：</strong>面积 / 周长 / 圆度 / 长宽比多维联合判废</li>
+              <li><span class="chk-ok">已完成</span> <strong>自由 F2-2 光照补偿：</strong>2×2 降采样 + 中位数动态阈值抗强弱光干扰</li>
+              <li><span class="chk-ok">已完成</span> <strong>自由 F2-3 自动编号存档：</strong>断点续编流水号 + CSV 与图像可追溯</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="card code-card">
+          <div class="card-header">
+            <div>
+              <h3>K230D BOX 板端运行源码（实时读取自工作区）</h3>
+              <p class="muted-text" id="boardCodePath">case2_part_inspector.py</p>
+            </div>
+            <button id="btnCopyCode" class="btn btn-sm btn-outline">复制完整代码</button>
+          </div>
+          <pre id="boardCodePre" class="code-viewer">正在加载源码...</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 图像放大预览模态框 -->
+  <div id="imageModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content card">
+      <div class="card-header">
+        <h3 id="modalTitle">零件详情</h3>
+        <button id="btnCloseModal" class="btn btn-sm btn-outline">关闭</button>
+      </div>
+      <img id="modalImg" src="" alt="留证图" />
+      <p id="modalMeta" class="muted-text"></p>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
