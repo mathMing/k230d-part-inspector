@@ -1,0 +1,12 @@
+body {
+  margin: 0;
+  background: #14161a;
+  color: #e2e6ee;
+  font-family: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+}
+
+.mono {
+  font-family: Consolas, "Courier New", monospace;
+  font-variant-numeric: tabular-nums;
+}

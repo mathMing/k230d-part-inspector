@@ -20,6 +20,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DIST_DIR = os.path.join(BASE_DIR, "dist")
 PROJECT_ROOT = os.path.dirname(BASE_DIR)
 QC_DATA_DIR = os.path.join(BASE_DIR, "qc_data")
 IMAGES_DIR = os.path.join(QC_DATA_DIR, "images")
@@ -542,7 +543,8 @@ class ShowcaseHandler(SimpleHTTPRequestHandler):
             fname = os.path.basename(parsed[len("/qc_images/"):])
             return os.path.join(IMAGES_DIR, fname)
         rel = parsed.lstrip("/") or "index.html"
-        return os.path.join(BASE_DIR, rel)
+        static_root = DIST_DIR if os.path.isfile(os.path.join(DIST_DIR, "index.html")) else BASE_DIR
+        return os.path.join(static_root, rel)
 
     def _send_json(self, data, status=200):
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")

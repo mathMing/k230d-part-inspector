@@ -8,6 +8,9 @@ web_showcase/qc_data/images/*
 web_showcase/qc_data/qc_log.csv
 !web_showcase/qc_data/images/.gitkeep
 
+# Frontend build dependencies
+web_showcase/frontend/node_modules/
+
 # Local assignment documents & OS/IDE files
 *.docx
 .DS_Store
