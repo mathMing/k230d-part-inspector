@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="eval-view">
     <div class="view-toolbar">
       <div class="toolbar-left">
@@ -360,7 +360,7 @@ async function handleBatchFiles(e) {
 }
 
 .toolbar-meta {
-  font-size: 11px;
+  font-size: 12px;
   color: #8b949e;
 }
 
@@ -422,8 +422,8 @@ async function handleBatchFiles(e) {
 }
 
 .pane-meta {
-  font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 12px;
   color: #8b949e;
 }
 
@@ -440,13 +440,13 @@ async function handleBatchFiles(e) {
 }
 
 .kpi-name {
-  font-size: 11px;
+  font-size: 12px;
   color: #8b949e;
   margin-bottom: 4px;
 }
 
 .kpi-num {
-  font-family: "JetBrains Mono", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 18px;
   font-weight: 700;
   color: #e2e6ee;
@@ -481,12 +481,12 @@ async function handleBatchFiles(e) {
 }
 
 .m-label {
-  font-size: 11px;
+  font-size: 12px;
   color: #8b949e;
 }
 
 .m-val {
-  font-family: "JetBrains Mono", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 20px;
   font-weight: 700;
   color: #e2e6ee;

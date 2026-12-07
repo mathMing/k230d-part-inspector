@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="analytics-view">
     <!-- 顶部工业工具条 -->
     <div class="view-toolbar">
@@ -383,12 +383,12 @@ onBeforeUnmount(() => {
 }
 
 .kpi-label {
-  font-size: 11px;
+  font-size: 12px;
   color: #8b949e;
 }
 
 .kpi-val {
-  font-family: "JetBrains Mono", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 700;
   color: #e2e6ee;
@@ -474,8 +474,8 @@ onBeforeUnmount(() => {
 }
 
 .pane-meta {
-  font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 12px;
   color: #8b949e;
 }
 
@@ -496,7 +496,7 @@ onBeforeUnmount(() => {
 }
 
 :deep(.mono-cell) {
-  font-family: "JetBrains Mono", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 

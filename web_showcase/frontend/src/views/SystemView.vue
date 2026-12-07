@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="system-view">
     <div class="view-toolbar">
       <div class="toolbar-left">
@@ -114,8 +114,8 @@ async function copyCode() {
 }
 
 .toolbar-meta {
-  font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 12px;
   color: #8b949e;
 }
 
@@ -165,8 +165,8 @@ async function copyCode() {
 }
 
 .pane-meta {
-  font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 12px;
   color: #8b949e;
 }
 
@@ -187,7 +187,7 @@ async function copyCode() {
 }
 
 .pipe-idx {
-  font-family: "JetBrains Mono", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 700;
   color: #58a6ff;
@@ -202,7 +202,7 @@ async function copyCode() {
 }
 
 .pipe-desc {
-  font-size: 11px;
+  font-size: 12px;
   color: #8b949e;
   line-height: 1.45;
 }
@@ -229,13 +229,13 @@ async function copyCode() {
 
 .check-target {
   color: #8b949e;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .check-status {
   text-align: right;
-  font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 12px;
   font-weight: 700;
   color: #3fb950;
 }
@@ -252,7 +252,7 @@ async function copyCode() {
   margin: 0;
   padding: 14px 16px;
   overflow: auto;
-  font-family: "JetBrains Mono", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.55;
   color: #c9d1d9;

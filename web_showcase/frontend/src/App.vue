@@ -67,8 +67,8 @@ const themeOverrides = {
     primaryColorPressed: "#1d66c7",
     borderRadius: "2px",
     borderRadiusSmall: "2px",
-    fontFamily: '"Inter", "Microsoft YaHei UI", sans-serif',
-    fontFamilyMono: '"JetBrains Mono", "Consolas", monospace',
+    fontFamily: '"Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Segoe UI", system-ui, sans-serif',
+    fontFamilyMono: '"Cascadia Mono", "JetBrains Mono", "Consolas", monospace',
   },
   DataTable: {
     thColor: "#15181e",

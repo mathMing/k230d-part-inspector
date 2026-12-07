@@ -150,14 +150,15 @@ const navItems = [
 }
 
 .ws-title {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
-  color: #e6eaf2;
+  letter-spacing: 0.2px;
+  color: #eef2f8;
 }
 
 .ws-ver {
-  font-size: 11px;
-  color: #6e778b;
+  font-size: 11.5px;
+  color: #8c96ab;
 }
 
 .ws-cmd-group {
@@ -214,8 +215,9 @@ const navItems = [
 }
 
 .act-label {
-  font-size: 11px;
-  line-height: 1;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.1;
 }
 
 .ws-workspace {
@@ -235,8 +237,8 @@ const navItems = [
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
-  color: #8b93a6;
+  font-size: 11.5px;
+  color: #9aa4b8;
 }
 
 .sb-left, .sb-right {

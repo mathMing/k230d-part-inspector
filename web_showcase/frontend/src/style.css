@@ -1,14 +1,24 @@
+:root {
+  --font-ui: "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, "Liberation Mono", monospace;
+}
+
 body {
   margin: 0;
   background: #121418;
   color: #e6eaf2;
-  font-family: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-  font-size: 13px;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
-.mono {
-  font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
+.mono,
+code,
+pre {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 

@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="gallery-view">
     <div class="view-toolbar">
       <div class="toolbar-left">
@@ -128,8 +128,8 @@ function openPreview(item) {
 }
 
 .toolbar-meta {
-  font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 12px;
   color: #8b949e;
 }
 
@@ -200,8 +200,8 @@ function openPreview(item) {
 }
 
 .no-img {
-  font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 12px;
   color: #484f58;
 }
 
@@ -210,8 +210,8 @@ function openPreview(item) {
   top: 6px;
   left: 6px;
   padding: 2px 6px;
-  font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 12px;
   font-weight: 700;
   border-radius: 2px;
   color: #ffffff;
@@ -230,8 +230,8 @@ function openPreview(item) {
   top: 6px;
   right: 6px;
   padding: 2px 6px;
-  font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 10px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
   background: rgba(18, 20, 24, 0.85);
   border: 1px solid #30363d;
   color: #c9d1d9;
@@ -251,23 +251,23 @@ function openPreview(item) {
 }
 
 .meta-reason {
-  font-family: "JetBrains Mono", Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 600;
   color: #e2e6ee;
 }
 
 .meta-time {
-  font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 10px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
   color: #8b949e;
 }
 
 .meta-nums {
   display: flex;
   justify-content: space-between;
-  font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 12px;
   color: #8b949e;
 }
 
