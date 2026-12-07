@@ -1,236 +1,227 @@
 <template>
   <n-config-provider :theme="darkTheme" :theme-overrides="themeOverrides">
     <n-message-provider>
-      <div class="app-shell">
-        <header class="topbar">
-          <div class="brand">
-            <span class="brand-badge mono">DNK230D</span>
-            <h1>零件几何特征质检终端</h1>
-          </div>
-
-          <nav class="tabs">
-            <button
-              v-for="t in tabs"
-              :key="t.key"
-              class="tab-btn"
-              :class="{ active: activeTab === t.key }"
-              @click="activeTab = t.key"
-            >
-              {{ t.label }}
-            </button>
-          </nav>
-
-          <div class="topbar-actions">
-            <n-button size="small" @click="toggleLivePoll">
-              <span class="dot" :style="{ background: livePolling ? '#2ea043' : '#8b93a6' }" />
-              {{ livePolling ? "实时更新: 开 (2s)" : "实时更新: 暂停" }}
-            </n-button>
-            <n-button size="small" :type="streamStatus.running ? 'success' : 'primary'" @click="toggleStream">
-              {{ streamStatus.running ? `停止回传 (已收 ${streamStatus.rx_count} 张)` : "连接 K230D 实时回传本机" }}
-            </n-button>
-            <n-button size="small" @click="clearAll">清空重新演示</n-button>
-          </div>
-        </header>
-
-        <main class="container">
-          <LiveBench
-            v-show="activeTab === 'live'"
-            :records="records"
-            v-model:voice-alert-enabled="voiceAlertEnabled"
-            @archived="loadRecords"
-            @calibrated="onCalibrated"
-          />
-          <AnalyticsLedger
-            v-if="activeTab === 'analytics'"
-            :records="records"
-            @reload="loadRecords"
-          />
-          <EvidenceGallery
-            v-if="activeTab === 'gallery'"
-            :records="records"
-          />
-          <F21Evaluator
-            v-if="activeTab === 'eval'"
-            :template-state="sharedTemplate"
-            :tol="sharedTol"
-          />
-          <ArchAndSource
-            v-if="activeTab === 'architecture'"
-            :board-path="boardPath"
-            :board-code="boardCode"
-          />
-        </main>
-      </div>
+      <WorkstationShell
+        v-model:activeTab="activeTab"
+        :live-polling="livePolling"
+        :stream-status="streamStatus"
+        :record-count="records.length"
+        :last-code="lastCode"
+        @toggle-poll="livePolling = !livePolling"
+        @toggle-stream="toggleStream"
+        @clear-all="clearAllRecords"
+      >
+        <LiveBenchView
+          v-show="activeTab === 'live'"
+          :records="records"
+          :voice-alert-enabled="voiceAlertEnabled"
+          @archived="refreshAll"
+          @update:voice-alert-enabled="voiceAlertEnabled = $event"
+          @calibrated="syncTemplateState"
+        />
+        <AnalyticsView
+          v-if="activeTab === 'analytics'"
+          :records="records"
+          @reload="refreshAll"
+        />
+        <GalleryView
+          v-if="activeTab === 'gallery'"
+          :records="records"
+        />
+        <EvalView
+          v-if="activeTab === 'eval'"
+          :template-state="templateState"
+          :tol="tol"
+        />
+        <SystemView
+          v-if="activeTab === 'architecture'"
+          :board-path="boardPath"
+          :board-code="boardCode"
+        />
+      </WorkstationShell>
     </n-message-provider>
   </n-config-provider>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, onUnmounted } from "vue";
-import { darkTheme } from "naive-ui";
-import LiveBench from "./components/LiveBench.vue";
-import AnalyticsLedger from "./components/AnalyticsLedger.vue";
-import EvidenceGallery from "./components/EvidenceGallery.vue";
-import F21Evaluator from "./components/F21Evaluator.vue";
-import ArchAndSource from "./components/ArchAndSource.vue";
+import { onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { NConfigProvider, NMessageProvider, darkTheme } from "naive-ui";
+import { inspectorApi } from "./api/inspector";
+import WorkstationShell from "./layouts/WorkstationShell.vue";
+import LiveBenchView from "./views/LiveBenchView.vue";
+import AnalyticsView from "./views/AnalyticsView.vue";
+import GalleryView from "./views/GalleryView.vue";
+import EvalView from "./views/EvalView.vue";
+import SystemView from "./views/SystemView.vue";
 
 const themeOverrides = {
   common: {
     bodyColor: "#121418",
-    cardColor: "#191c22",
-    modalColor: "#191c22",
-    popoverColor: "#20242c",
-    tableColor: "#191c22",
-    borderColor: "#2a2f3a",
+    cardColor: "#181b21",
+    modalColor: "#181b21",
+    popoverColor: "#1d2128",
+    tableColor: "#181b21",
+    borderColor: "#2b303a",
     primaryColor: "#2b7de9",
-    primaryColorHover: "#3b8bf5",
-    primaryColorPressed: "#2368c4",
-    successColor: "#2ea043",
-    errorColor: "#da3633",
-    warningColor: "#d29922",
-    borderRadius: "4px",
-    borderRadiusSmall: "3px"
-  }
+    primaryColorHover: "#4090f5",
+    primaryColorPressed: "#1d66c7",
+    borderRadius: "2px",
+    borderRadiusSmall: "2px",
+    fontFamily: '"Inter", "Microsoft YaHei UI", sans-serif',
+    fontFamilyMono: '"JetBrains Mono", "Consolas", monospace',
+  },
+  DataTable: {
+    thColor: "#15181e",
+    tdColor: "#181b21",
+    tdColorHover: "#1f242d",
+    borderColor: "#2b303a",
+    thTextColor: "#8b949e",
+    tdTextColor: "#d0d7de",
+  },
+  Message: {
+    color: "#1c2128",
+    colorSuccess: "#1c2128",
+    colorInfo: "#1c2128",
+    colorWarning: "#1c2128",
+    colorError: "#1c2128",
+    textColor: "#e6edf3",
+    textColorSuccess: "#e6edf3",
+    textColorInfo: "#e6edf3",
+    textColorWarning: "#e6edf3",
+    textColorError: "#e6edf3",
+    borderRadius: "2px",
+  },
 };
 
-const tabs = [
-  { key: "live", label: "实时质检演示台" },
-  { key: "analytics", label: "产线统计与台账" },
-  { key: "gallery", label: "留证画廊" },
-  { key: "eval", label: "F2-1 准确率评测" },
-  { key: "architecture", label: "系统架构与源码" }
-];
-
 const activeTab = ref("live");
-const records = ref([]);
 const livePolling = ref(true);
-const voiceAlertEnabled = ref(true);
-const streamStatus = reactive({ running: false, rx_count: 0 });
+const voiceAlertEnabled = ref(false);
+const records = ref([]);
 const boardPath = ref("case2_part_inspector.py");
 const boardCode = ref("");
+const lastCode = ref("INIT");
+const streamStatus = ref({
+  running: false,
+  port: "COM9",
+  has_frame: false,
+  last_verdict: null,
+});
 
-const sharedTemplate = ref(null);
-const sharedTol = reactive({ areaRatio: 0.12, perimRatio: 0.15, circDiff: 0.18, aspectDiff: 0.20, segDiff: 1 });
+const templateState = ref({
+  calibrated: false,
+  area: 0,
+  perim: 0,
+  circularity: 0,
+  aspect: 0,
+  segCnt: 0,
+  mask: null,
+  rw: 0,
+  rh: 0,
+});
 
-let lastVoiceTs = 0;
+const tol = reactive({
+  areaRatio: 0.12,
+  perimRatio: 0.14,
+  circDiff: 0.12,
+  aspectDiff: 0.14,
+  segDiff: 2,
+});
+
+let lastSpokenId = null;
 let pollTimer = null;
 
-function triggerVoice(text) {
-  if (!voiceAlertEnabled.value) return;
-  const now = Date.now();
-  if (now - lastVoiceTs < 8000) return;
-  lastVoiceTs = now;
-  try {
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = "zh-CN";
-      window.speechSynthesis.speak(u);
-    }
-  } catch {}
+function syncTemplateState(tpl) {
+  if (tpl) templateState.value = { ...tpl };
 }
 
-async function loadRecords() {
+function triggerVoiceAlert(reason) {
+  if (!voiceAlertEnabled.value || typeof window === "undefined" || !("speechSynthesis" in window)) return;
   try {
-    const r = await fetch("/api/records");
-    const data = await r.json();
-    const list = data.records || [];
-    if (list.length !== records.value.length) {
-      records.value = list;
-      if (list.length >= 3 && list.slice(-3).every((x) => x.status === "NG")) {
-        triggerVoice("警告，连续检测到 3 件不合格，请检查来料");
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(`警告，检测到异常零件，原因：${reason || "不合格"}`);
+    utter.lang = "zh-CN";
+    utter.rate = 1.1;
+    window.speechSynthesis.speak(utter);
+  } catch {
+    // 忽略语音播报异常
+  }
+}
+
+async function fetchRecords() {
+  try {
+    const data = await inspectorApi.getRecords();
+    records.value = data.records || [];
+    if (records.value.length) {
+      const top = records.value[0];
+      lastCode.value = `${top.status}:${top.reason || "PASS"}`;
+      if (top.status !== "OK" && top.id !== lastSpokenId) {
+        lastSpokenId = top.id;
+        triggerVoiceAlert(top.reason);
       }
+    } else {
+      lastCode.value = "EMPTY";
     }
-  } catch {}
+  } catch {
+    // 轮询容错
+  }
 }
 
-async function loadBoardCode() {
+async function fetchStreamStatus() {
   try {
-    const r = await fetch("/api/board-code");
-    const data = await r.json();
+    const st = await inspectorApi.getStreamStatus();
+    streamStatus.value = st;
+  } catch {
+    // 忽略串口状态轮询异常
+  }
+}
+
+async function fetchBoardCode() {
+  try {
+    const data = await inspectorApi.getBoardCode();
     boardPath.value = data.path || "case2_part_inspector.py";
     boardCode.value = data.code || "";
-  } catch {}
+  } catch {
+    // 忽略源码读取异常
+  }
 }
 
-async function refreshStreamStatus() {
-  try {
-    const r = await fetch("/api/stream-status");
-    const st = await r.json();
-    streamStatus.running = !!st.running;
-    streamStatus.rx_count = st.rx_count || 0;
-  } catch {}
+async function refreshAll() {
+  await Promise.all([fetchRecords(), fetchStreamStatus()]);
 }
 
 async function toggleStream() {
-  if (!streamStatus.running) {
-    await fetch("/api/stream-start", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ port: "COM9" })
-    });
-  } else {
-    await fetch("/api/stream-stop", { method: "POST" });
-  }
-  await refreshStreamStatus();
-}
-
-async function clearAll() {
-  const r = await fetch("/api/clear-all", { method: "POST" });
-  const out = await r.json();
-  if (out.ok) {
-    records.value = [];
-    await refreshStreamStatus();
+  try {
+    if (streamStatus.value.running) {
+      await inspectorApi.stopStream();
+    } else {
+      await inspectorApi.startStream(streamStatus.value.port || "COM9");
+    }
+    await fetchStreamStatus();
+  } catch {
+    // 忽略串口启停异常
   }
 }
 
-function toggleLivePoll() {
-  livePolling.value = !livePolling.value;
-}
-
-function onCalibrated(tpl) {
-  sharedTemplate.value = tpl;
+async function clearAllRecords() {
+  try {
+    await inspectorApi.clearAll();
+    await fetchRecords();
+  } catch {
+    // 忽略清空异常
+  }
 }
 
 onMounted(async () => {
-  await Promise.all([loadRecords(), loadBoardCode(), refreshStreamStatus()]);
-  pollTimer = setInterval(async () => {
+  await Promise.all([refreshAll(), fetchBoardCode()]);
+  pollTimer = setInterval(() => {
     if (livePolling.value) {
-      await loadRecords();
-      await loadBoardCode();
+      fetchRecords();
+      fetchStreamStatus();
     }
-    await refreshStreamStatus();
   }, 2000);
 });
 
-onUnmounted(() => {
+onBeforeUnmount(() => {
   if (pollTimer) clearInterval(pollTimer);
 });
 </script>
-
-<style scoped>
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 0 16px;
-  height: 46px;
-  background: #171a20;
-  border-bottom: 1px solid #2a2f3a;
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  overflow-x: auto;
-}
-.brand { display: flex; align-items: center; gap: 9px; flex-shrink: 0; }
-.brand-badge { background: #22262f; border: 1px solid #3c4353; color: #cbd5e1; padding: 2px 7px; border-radius: 3px; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; }
-.brand h1 { font-size: 13.5px; font-weight: 600; margin: 0; color: #f0f4fa; white-space: nowrap; }
-.tabs { display: flex; gap: 2px; height: 46px; align-items: stretch; flex-shrink: 0; }
-.tab-btn { background: transparent; color: #8b93a6; border: none; border-bottom: 2px solid transparent; padding: 0 12px; cursor: pointer; font-size: 12.5px; font-weight: 500; white-space: nowrap; transition: color 0.12s ease, background 0.12s ease; }
-.tab-btn:hover { color: #e6eaf2; background: rgba(255, 255, 255, 0.03); }
-.tab-btn.active { color: #ffffff; border-bottom-color: #2b7de9; background: rgba(43, 125, 233, 0.1); }
-.topbar-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 5px; }
-.container { max-width: 1440px; margin: 0 auto; padding: 12px 16px 24px; }
-</style>
