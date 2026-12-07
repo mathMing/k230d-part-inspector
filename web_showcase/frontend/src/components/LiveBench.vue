@@ -23,6 +23,13 @@
         />
         <video ref="videoRef" autoplay playsinline muted style="display:none" />
       </div>
+      <!-- 工业相机遥测状态条 -->
+      <div class="telemetry-strip mono">
+        <span>RES: 640×480 RGB</span>
+        <span>ROI: ({{ roi.x }}, {{ roi.y }}, {{ roi.w }}×{{ roi.h }})</span>
+        <span>SCALE: {{ mmPerPx > 0 ? `${mmPerPx.toFixed(3)} mm/px` : "PX ONLY" }}</span>
+        <span>COMP: {{ useLightComp ? "ADAPTIVE" : "FIXED-128" }}</span>
+      </div>
 
       <div class="controls-panel">
         <div class="ctrl-row">
@@ -100,18 +107,18 @@
       <div class="section-title">几何特征量化指标 (F2-1)</div>
       <div class="metric-row" v-for="m in metricRows" :key="m.label">
         <div class="metric-head">
-          <span>{{ m.label }}</span>
-          <strong class="mono">{{ m.valText }}</strong>
+          <span class="metric-name">{{ m.label }}</span>
+          <strong class="mono metric-val">{{ m.valText }}</strong>
         </div>
         <n-progress
           type="line"
           :percentage="m.pct"
           :show-indicator="false"
-          :height="5"
+          :height="4"
           :color="m.color"
-          rail-color="#14161a"
+          rail-color="#121418"
         />
-        <div class="muted mono" style="font-size:11px;margin-top:2px">{{ m.sub }}</div>
+        <div class="muted mono metric-sub">{{ m.sub }}</div>
       </div>
 
       <div class="section-title" style="margin-top:10px">缺料与缺陷定位 (任务 3)</div>
@@ -676,13 +683,26 @@ defineExpose({ getTemplate: () => templateState.value, getTol: () => ({ ...tol }
 .canvas-wrap canvas.drag-mode { cursor: crosshair; }
 .controls-panel {
   margin-top: 10px;
-  background: #232730;
-  border: 1px solid #303542;
+  background: #14161a;
+  border: 1px solid #2a2f3a;
   border-radius: 4px;
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.telemetry-strip {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 5px 10px;
+  background: #121418;
+  border: 1px solid #2a2f3a;
+  border-top: none;
+  border-radius: 0 0 4px 4px;
+  font-size: 11px;
+  color: #7c8599;
 }
 .ctrl-row {
   display: flex;
@@ -700,22 +720,26 @@ defineExpose({ getTemplate: () => templateState.value, getTol: () => ({ ...tol }
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border: 1px solid #303542;
-  margin-bottom: 10px;
+  border: 1px solid #2a2f3a;
+  border-left-width: 4px;
+  margin-bottom: 12px;
 }
-.verdict-banner.ok { background: rgba(46, 160, 67, 0.14); border-color: #2ea043; }
-.verdict-banner.ng { background: rgba(218, 54, 51, 0.16); border-color: #da3633; }
-.verdict-main { font-size: 20px; font-weight: 700; }
-.section-title { font-size: 12px; color: #8b93a6; font-weight: 600; margin-bottom: 6px; }
-.metric-row { margin-bottom: 8px; }
-.metric-head { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 3px; }
+.verdict-banner.ok { background: rgba(46, 160, 67, 0.11); border-color: #2a4a33; border-left-color: #2ea043; }
+.verdict-banner.ng { background: rgba(218, 54, 51, 0.12); border-color: #532b2d; border-left-color: #da3633; }
+.verdict-main { font-size: 19px; font-weight: 700; letter-spacing: 0.3px; }
+.section-title { font-size: 11px; color: #7c8599; font-weight: 600; letter-spacing: 0.6px; margin-bottom: 7px; padding-bottom: 4px; border-bottom: 1px solid #252932; }
+.metric-row { margin-bottom: 8px; padding: 5px 8px; background: #14161a; border: 1px solid #242832; border-radius: 3px; }
+.metric-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; margin-bottom: 4px; }
+.metric-name { color: #b8c0d0; }
+.metric-val { color: #f0f4fa; font-size: 12.5px; }
+.metric-sub { font-size: 10.5px; margin-top: 3px; color: #6e778b; }
 .defect-banner { padding: 8px 10px; border-radius: 4px; font-size: 12px; margin-bottom: 10px; }
-.defect-banner.clean { background: rgba(46, 160, 67, 0.1); color: #6ee787; border: 1px solid rgba(46, 160, 67, 0.35); }
-.defect-banner.alert { background: rgba(218, 54, 51, 0.14); color: #fca5a5; border: 1px solid rgba(218, 54, 51, 0.45); }
+.defect-banner.clean { background: rgba(46, 160, 67, 0.08); color: #6ee787; border: 1px solid rgba(46, 160, 67, 0.3); }
+.defect-banner.alert { background: rgba(218, 54, 51, 0.12); color: #fca5a5; border: 1px solid rgba(218, 54, 51, 0.4); }
 .mini-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-.mini-kpi { background: #232730; border: 1px solid #303542; border-radius: 4px; padding: 8px 10px; display: flex; flex-direction: column; }
-.mini-kpi strong { font-size: 16px; margin-top: 2px; }
-.mirror-panel { background: #232730; border: 1px solid #303542; border-radius: 4px; padding: 10px; }
+.mini-kpi { background: #14161a; border: 1px solid #2a2f3a; border-radius: 4px; padding: 8px 10px; display: flex; flex-direction: column; }
+.mini-kpi strong { font-size: 17px; margin-top: 2px; color: #f0f4fa; }
+.mirror-panel { background: #14161a; border: 1px solid #2a2f3a; border-radius: 4px; padding: 10px; }
 .mirror-frame { background: #0d0f12; border: 1px solid #303542; border-radius: 4px; min-height: 112px; display: flex; align-items: center; justify-content: center; padding: 6px; text-align: center; margin-bottom: 8px; }
 .mirror-frame img { width: 100%; border-radius: 2px; display: block; }
 .remote-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }

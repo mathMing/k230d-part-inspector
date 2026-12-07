@@ -1,12 +1,34 @@
 body {
   margin: 0;
-  background: #14161a;
-  color: #e2e6ee;
+  background: #121418;
+  color: #e6eaf2;
   font-family: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   font-size: 13px;
+  -webkit-font-smoothing: antialiased;
 }
 
 .mono {
-  font-family: Consolas, "Courier New", monospace;
+  font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
   font-variant-numeric: tabular-nums;
+}
+
+/* 定制工业风细滚动条 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #14161a;
+}
+::-webkit-scrollbar-thumb {
+  background: #343946;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #484f60;
+}
+
+/* 卡片微质感强化 */
+.n-card {
+  border-color: #2a2f3a !important;
 }

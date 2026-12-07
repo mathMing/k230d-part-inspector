@@ -76,12 +76,12 @@ import ArchAndSource from "./components/ArchAndSource.vue";
 
 const themeOverrides = {
   common: {
-    bodyColor: "#14161a",
-    cardColor: "#1c1f26",
-    modalColor: "#1c1f26",
-    popoverColor: "#232730",
-    tableColor: "#1c1f26",
-    borderColor: "#303542",
+    bodyColor: "#121418",
+    cardColor: "#191c22",
+    modalColor: "#191c22",
+    popoverColor: "#20242c",
+    tableColor: "#191c22",
+    borderColor: "#2a2f3a",
     primaryColor: "#2b7de9",
     primaryColorHover: "#3b8bf5",
     primaryColorPressed: "#2368c4",
@@ -213,24 +213,24 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   padding: 0 16px;
-  min-height: 48px;
-  background: #1c1f26;
-  border-bottom: 1px solid #303542;
+  height: 46px;
+  background: #171a20;
+  border-bottom: 1px solid #2a2f3a;
   position: sticky;
   top: 0;
   z-index: 30;
-  flex-wrap: wrap;
+  overflow-x: auto;
 }
-.brand { display: flex; align-items: center; gap: 10px; }
-.brand-badge { background: #232730; border: 1px solid #414859; padding: 3px 7px; border-radius: 4px; font-size: 12px; font-weight: 700; }
-.brand h1 { font-size: 14px; font-weight: 600; margin: 0; }
-.tabs { display: flex; gap: 2px; height: 48px; align-items: stretch; }
-.tab-btn { background: transparent; color: #8b93a6; border: none; border-bottom: 2px solid transparent; padding: 0 14px; cursor: pointer; font-size: 13px; }
-.tab-btn:hover { color: #e2e6ee; background: rgba(255, 255, 255, 0.03); }
-.tab-btn.active { color: #fff; border-bottom-color: #2b7de9; background: rgba(43, 125, 233, 0.08); }
-.topbar-actions { display: flex; align-items: center; gap: 8px; }
-.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; }
-.container { max-width: 1440px; margin: 0 auto; padding: 12px 16px 28px; }
+.brand { display: flex; align-items: center; gap: 9px; flex-shrink: 0; }
+.brand-badge { background: #22262f; border: 1px solid #3c4353; color: #cbd5e1; padding: 2px 7px; border-radius: 3px; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; }
+.brand h1 { font-size: 13.5px; font-weight: 600; margin: 0; color: #f0f4fa; white-space: nowrap; }
+.tabs { display: flex; gap: 2px; height: 46px; align-items: stretch; flex-shrink: 0; }
+.tab-btn { background: transparent; color: #8b93a6; border: none; border-bottom: 2px solid transparent; padding: 0 12px; cursor: pointer; font-size: 12.5px; font-weight: 500; white-space: nowrap; transition: color 0.12s ease, background 0.12s ease; }
+.tab-btn:hover { color: #e6eaf2; background: rgba(255, 255, 255, 0.03); }
+.tab-btn.active { color: #ffffff; border-bottom-color: #2b7de9; background: rgba(43, 125, 233, 0.1); }
+.topbar-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 5px; }
+.container { max-width: 1440px; margin: 0 auto; padding: 12px 16px 24px; }
 </style>
