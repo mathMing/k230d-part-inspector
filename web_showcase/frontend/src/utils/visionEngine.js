@@ -104,15 +104,31 @@ export function renderSceneToSource(srcCtx, { preset, lightBias, uploadedImage, 
     return;
   }
 
-  const bgVal = Math.max(40, Math.min(248, 215 + lightBias));
-  const grad = srcCtx.createLinearGradient(0, 0, WORK_W, WORK_H);
-  grad.addColorStop(0, `rgb(${bgVal}, ${Math.min(255, bgVal + 4)}, ${Math.min(255, bgVal + 10)})`);
-  grad.addColorStop(1, `rgb(${Math.max(25, bgVal - 28)}, ${Math.max(25, bgVal - 24)}, ${Math.max(25, bgVal - 16)})`);
-  srcCtx.fillStyle = grad;
+  const bgVal = Math.max(46, Math.min(248, 216 + lightBias));
+  const rad = srcCtx.createRadialGradient(WORK_W * 0.5, WORK_H * 0.48, 140, WORK_W * 0.5, WORK_H * 0.5, WORK_W * 0.72);
+  rad.addColorStop(0, `rgb(${Math.min(255, bgVal + 10)}, ${Math.min(255, bgVal + 13)}, ${Math.min(255, bgVal + 18)})`);
+  rad.addColorStop(0.7, `rgb(${bgVal}, ${Math.min(255, bgVal + 3)}, ${Math.min(255, bgVal + 8)})`);
+  rad.addColorStop(1, `rgb(${Math.max(28, bgVal - 34)}, ${Math.max(30, bgVal - 30)}, ${Math.max(34, bgVal - 24)})`);
+  srcCtx.fillStyle = rad;
   srcCtx.fillRect(0, 0, WORK_W, WORK_H);
 
-  const partVal = Math.max(12, Math.min(185, 52 + Math.round(lightBias * 0.65)));
-  srcCtx.fillStyle = `rgb(${partVal}, ${partVal + 6}, ${partVal + 14})`;
+  // 背光台微纹理（不影响二值化分割）
+  srcCtx.strokeStyle = "rgba(15, 23, 42, 0.035)";
+  srcCtx.lineWidth = 1;
+  for (let gx = 0; gx <= WORK_W; gx += 64) {
+    srcCtx.beginPath();
+    srcCtx.moveTo(gx, 0);
+    srcCtx.lineTo(gx, WORK_H);
+    srcCtx.stroke();
+  }
+  for (let gy = 0; gy <= WORK_H; gy += 64) {
+    srcCtx.beginPath();
+    srcCtx.moveTo(0, gy);
+    srcCtx.lineTo(WORK_W, gy);
+    srcCtx.stroke();
+  }
+
+  const partVal = Math.max(14, Math.min(180, 50 + Math.round(lightBias * 0.62)));
 
   const cx = 640;
   const cy = 480;
@@ -128,36 +144,79 @@ export function renderSceneToSource(srcCtx, { preset, lightBias, uploadedImage, 
 
   const x0 = cx - pw / 2;
   const y0 = cy - ph / 2;
+  const boreR = preset === "skew" ? 56 : 48;
 
+  const tracePartPath = () => {
+    srcCtx.beginPath();
+    if (preset === "broken_edge") {
+      srcCtx.moveTo(x0, y0);
+      srcCtx.lineTo(x0 + pw, y0);
+      srcCtx.lineTo(x0 + pw, y0 + ph);
+      srcCtx.lineTo(x0 + pw * 0.68, y0 + ph);
+      srcCtx.lineTo(x0 + pw * 0.56, y0 + ph - 76);
+      srcCtx.lineTo(x0 + pw * 0.36, y0 + ph - 76);
+      srcCtx.lineTo(x0 + pw * 0.28, y0 + ph);
+      srcCtx.lineTo(x0, y0 + ph);
+      srcCtx.closePath();
+    } else if (preset === "missing") {
+      srcCtx.moveTo(x0, y0);
+      srcCtx.lineTo(x0 + pw - 124, y0);
+      srcCtx.lineTo(x0 + pw - 124, y0 + 108);
+      srcCtx.lineTo(x0 + pw, y0 + 108);
+      srcCtx.lineTo(x0 + pw, y0 + ph);
+      srcCtx.lineTo(x0, y0 + ph);
+      srcCtx.closePath();
+    } else {
+      srcCtx.rect(x0, y0, pw, ph);
+    }
+  };
+
+  // 零件微投影（保持高亮度避免误判为前景）
   srcCtx.save();
-  srcCtx.beginPath();
-  if (preset === "broken_edge") {
-    srcCtx.moveTo(x0, y0);
-    srcCtx.lineTo(x0 + pw, y0);
-    srcCtx.lineTo(x0 + pw, y0 + ph);
-    srcCtx.lineTo(x0 + pw * 0.68, y0 + ph);
-    srcCtx.lineTo(x0 + pw * 0.56, y0 + ph - 76);
-    srcCtx.lineTo(x0 + pw * 0.36, y0 + ph - 76);
-    srcCtx.lineTo(x0 + pw * 0.28, y0 + ph);
-    srcCtx.lineTo(x0, y0 + ph);
-    srcCtx.closePath();
-  } else if (preset === "missing") {
-    srcCtx.moveTo(x0, y0);
-    srcCtx.lineTo(x0 + pw - 124, y0);
-    srcCtx.lineTo(x0 + pw - 124, y0 + 108);
-    srcCtx.lineTo(x0 + pw, y0 + 108);
-    srcCtx.lineTo(x0 + pw, y0 + ph);
-    srcCtx.lineTo(x0, y0 + ph);
-    srcCtx.closePath();
-  } else {
-    srcCtx.rect(x0, y0, pw, ph);
-  }
+  srcCtx.shadowColor = "rgba(15, 23, 42, 0.14)";
+  srcCtx.shadowBlur = 12;
+  srcCtx.shadowOffsetX = 4;
+  srcCtx.shadowOffsetY = 6;
+  tracePartPath();
+  srcCtx.fillStyle = `rgb(${partVal}, ${partVal + 5}, ${partVal + 12})`;
   srcCtx.fill();
+  srcCtx.restore();
 
-  srcCtx.fillStyle = `rgb(${bgVal}, ${Math.min(255, bgVal + 4)}, ${Math.min(255, bgVal + 10)})`;
+  // 金属拉丝质感与倒角高光
+  srcCtx.save();
+  tracePartPath();
+  srcCtx.clip();
+  const metalGrad = srcCtx.createLinearGradient(x0, y0, x0 + pw, y0 + ph);
+  metalGrad.addColorStop(0, `rgb(${partVal + 14}, ${partVal + 19}, ${partVal + 28})`);
+  metalGrad.addColorStop(0.45, `rgb(${partVal}, ${partVal + 5}, ${partVal + 12})`);
+  metalGrad.addColorStop(1, `rgb(${Math.max(8, partVal - 10)}, ${Math.max(10, partVal - 5)}, ${partVal + 2})`);
+  srcCtx.fillStyle = metalGrad;
+  srcCtx.fillRect(x0 - 4, y0 - 4, pw + 8, ph + 8);
+
+  // 拉丝纹理细纹
+  for (let sy = y0; sy < y0 + ph; sy += 4) {
+    srcCtx.fillStyle = sy % 8 === 0 ? "rgba(255, 255, 255, 0.035)" : "rgba(0, 0, 0, 0.04)";
+    srcCtx.fillRect(x0, sy, pw, 1);
+  }
+
+  // 外缘倒角高光
+  tracePartPath();
+  srcCtx.strokeStyle = "rgba(226, 232, 240, 0.22)";
+  srcCtx.lineWidth = 3;
+  srcCtx.stroke();
+  srcCtx.restore();
+
+  // 中心通孔与内倒角
+  srcCtx.save();
+  srcCtx.fillStyle = `rgb(${bgVal}, ${Math.min(255, bgVal + 3)}, ${Math.min(255, bgVal + 8)})`;
   srcCtx.beginPath();
-  srcCtx.arc(cx, cy, preset === "skew" ? 56 : 48, 0, Math.PI * 2);
+  srcCtx.arc(cx, cy, boreR, 0, Math.PI * 2);
   srcCtx.fill();
+  srcCtx.strokeStyle = `rgba(${Math.min(255, partVal + 70)}, ${Math.min(255, partVal + 76)}, ${Math.min(255, partVal + 88)}, 0.45)`;
+  srcCtx.lineWidth = 3;
+  srcCtx.beginPath();
+  srcCtx.arc(cx, cy, boreR + 1.5, 0, Math.PI * 2);
+  srcCtx.stroke();
   srcCtx.restore();
 }
 
@@ -451,17 +510,30 @@ export function evaluateFrame({
       outCtx.setLineDash([]);
     }
 
-    outCtx.fillStyle = "rgba(20, 22, 26, 0.9)";
-    outCtx.fillRect(0, 0, WORK_W, 56);
-    outCtx.fillStyle = "#e2e6ee";
-    outCtx.font = "600 20px Microsoft YaHei, sans-serif";
-    outCtx.fillText("检测视窗 1280×960 HD", 20, 36);
+    // 光学暗角微遮罩（仅做视觉取景景深）
+    const vig = outCtx.createRadialGradient(WORK_W / 2, WORK_H / 2, WORK_H * 0.35, WORK_W / 2, WORK_H / 2, WORK_W * 0.72);
+    vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+    vig.addColorStop(1, "rgba(6, 9, 14, 0.28)");
+    outCtx.fillStyle = vig;
+    outCtx.fillRect(0, 0, WORK_W, WORK_H);
 
-    outCtx.fillStyle = isOk ? "#2ea043" : "#da3633";
-    outCtx.fillRect(980, 10, 284, 36);
+    // 极简半透明角标 HUD（替代生硬黑条）
+    outCtx.fillStyle = "rgba(13, 16, 22, 0.78)";
+    outCtx.fillRect(16, 14, 272, 34);
+    outCtx.strokeStyle = "rgba(88, 166, 255, 0.35)";
+    outCtx.lineWidth = 1.5;
+    outCtx.strokeRect(16, 14, 272, 34);
+    outCtx.fillStyle = "#dbe4f0";
+    outCtx.font = "600 17px 'Microsoft YaHei UI', Consolas, sans-serif";
+    outCtx.fillText("GC2093 · 1280×960 HD", 28, 37);
+
+    outCtx.fillStyle = isOk ? "rgba(35, 134, 54, 0.9)" : "rgba(218, 54, 51, 0.92)";
+    outCtx.fillRect(986, 14, 278, 34);
+    outCtx.strokeStyle = isOk ? "rgba(110, 231, 183, 0.45)" : "rgba(252, 165, 165, 0.45)";
+    outCtx.strokeRect(986, 14, 278, 34);
     outCtx.fillStyle = "#ffffff";
-    outCtx.font = "bold 20px Consolas, monospace";
-    outCtx.fillText(`${isOk ? "OK" : "NG"} [${reason}]`, 996, 35);
+    outCtx.font = "bold 18px 'Cascadia Mono', Consolas, monospace";
+    outCtx.fillText(`${isOk ? "OK" : "NG"} [${reason}]`, 1002, 37);
   }
 
   return {

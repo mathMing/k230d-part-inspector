@@ -10,7 +10,11 @@
 
       <div class="ws-cmd-group">
         <n-button size="tiny" quaternary @click="$emit('toggle-poll')">
-          <span class="dot" :style="{ background: livePolling ? '#2ea043' : '#6e7681' }" />
+          <span
+            class="dot"
+            :class="{ 'led-on': livePolling }"
+            :style="{ background: livePolling ? '#2ea043' : '#6e7681', color: livePolling ? '#2ea043' : 'transparent' }"
+          />
           {{ livePolling ? "轮询 2s" : "已暂停" }}
         </n-button>
         <div class="v-sep" />
@@ -50,7 +54,11 @@
     <footer class="ws-statusbar mono">
       <div class="sb-left">
         <span class="sb-item">
-          <span class="dot" :style="{ background: streamStatus.running ? '#2ea043' : '#8b93a6' }" />
+          <span
+            class="dot"
+            :class="{ 'led-on': streamStatus.running }"
+            :style="{ background: streamStatus.running ? '#2ea043' : '#8b93a6', color: streamStatus.running ? '#2ea043' : 'transparent' }"
+          />
           {{ streamStatus.running ? "COM9 在线回传" : "COM9 待机" }}
         </span>
         <span class="sb-sep">|</span>
@@ -122,10 +130,11 @@ const navItems = [
 }
 
 .ws-titlebar {
-  height: 38px;
+  height: 40px;
   flex-shrink: 0;
-  background: #1a1d24;
+  background: linear-gradient(180deg, #212630 0%, #171a21 100%);
   border-bottom: 1px solid #2b303a;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 4px rgba(0, 0, 0, 0.45);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -182,7 +191,7 @@ const navItems = [
 .ws-activitybar {
   width: 58px;
   flex-shrink: 0;
-  background: #16191f;
+  background: linear-gradient(90deg, #171a21 0%, #13161b 100%);
   border-right: 1px solid #2b303a;
   display: flex;
   flex-direction: column;
@@ -205,13 +214,13 @@ const navItems = [
 
 .act-btn:hover {
   color: #e2e6ee;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .act-btn.active {
   color: #ffffff;
-  border-left-color: #2b7de9;
-  background: #1f242d;
+  border-left-color: #3b82f6;
+  background: linear-gradient(90deg, rgba(43, 125, 233, 0.18) 0%, rgba(31, 36, 45, 0.92) 100%);
 }
 
 .act-label {
@@ -259,8 +268,12 @@ const navItems = [
 
 .dot {
   display: inline-block;
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
+}
+
+.dot.led-on {
+  box-shadow: 0 0 7px currentColor;
 }
 </style>

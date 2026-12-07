@@ -4,12 +4,18 @@
     <section class="viewport-pane">
       <div class="pane-toolbar">
         <div class="tb-left">
-          <span class="pane-title">图像检测视窗</span>
+          <span class="pane-title">光学检测视窗</span>
           <n-button-group size="tiny">
             <n-button :type="viewMode === 'overlay' ? 'primary' : 'default'" @click="setViewMode('overlay')">叠加视窗</n-button>
             <n-button :type="viewMode === 'binary' ? 'primary' : 'default'" @click="setViewMode('binary')">二值掩膜</n-button>
             <n-button :type="viewMode === 'diff' ? 'primary' : 'default'" @click="setViewMode('diff')">模板差分</n-button>
           </n-button-group>
+          <span class="tb-sep" />
+          <n-space size="small" align="center">
+            <n-checkbox v-model:checked="useLightComp" @update:checked="run">光照补偿</n-checkbox>
+            <n-checkbox v-model:checked="showEdges" @update:checked="run">Canny</n-checkbox>
+            <n-checkbox v-model:checked="showSegs" @update:checked="run">LSD</n-checkbox>
+          </n-space>
         </div>
         <div class="tb-right mono">
           <span class="tele-badge">节拍 {{ evalRes.cycle_ms.toFixed(1) }} ms</span>
@@ -38,63 +44,54 @@
         <span>COMP: {{ useLightComp ? "ADAPTIVE" : "FIXED-128" }}</span>
       </div>
 
-      <!-- 底部紧凑仪器控制条 -->
+      <!-- 底部紧凑 2 排硬件控制台 -->
       <div class="bench-controls">
-        <div class="ctrl-band">
-          <span class="ctrl-key">样件</span>
-          <n-space size="small" wrap>
-            <n-button
-              v-for="p in PRESET_SAMPLES"
-              :key="p.key"
-              size="tiny"
-              :type="!uploadedImage && preset === p.key ? 'primary' : 'default'"
-              @click="selectPreset(p.key)"
-            >
-              {{ p.label }}
-            </n-button>
-          </n-space>
-        </div>
-
         <div class="ctrl-band between">
-          <div class="slider-group">
-            <span class="ctrl-key">光照 <b class="mono">{{ lightText }}</b></span>
-            <n-slider v-model:value="lightBias" :min="-85" :max="85" :step="1" style="width:170px" @update:value="run" />
+          <div class="ctrl-group">
+            <span class="ctrl-key">样件</span>
+            <n-button-group size="tiny">
+              <n-button
+                v-for="p in PRESET_SAMPLES"
+                :key="p.key"
+                :type="!uploadedImage && preset === p.key ? 'primary' : 'default'"
+                @click="selectPreset(p.key)"
+              >
+                {{ p.label }}
+              </n-button>
+            </n-button-group>
           </div>
-          <n-space size="medium" wrap>
-            <n-checkbox v-model:checked="useLightComp" @update:checked="run">光照补偿 (K2)</n-checkbox>
-            <n-checkbox v-model:checked="showEdges" @update:checked="run">Canny 轮廓</n-checkbox>
-            <n-checkbox v-model:checked="showSegs" @update:checked="run">LSD 棱边</n-checkbox>
-          </n-space>
+          <div class="slider-group">
+            <span class="ctrl-key">光照 <b class="mono readout-pill">{{ lightText }}</b></span>
+            <n-slider v-model:value="lightBias" :min="-85" :max="85" :step="1" style="width:150px" @update:value="run" />
+          </div>
+          <span class="muted mono" style="font-size:11.5px">{{ tplStatus }}</span>
         </div>
 
         <div class="ctrl-band between">
-          <n-space size="small" wrap>
+          <div class="ctrl-group">
             <n-button size="tiny" type="primary" @click="calibrateTemplate">标定模板 (K0)</n-button>
             <n-button size="tiny" type="success" @click="archiveCurrent">编号存档 (K1)</n-button>
+            <span class="dock-sep" />
             <n-button size="tiny" @click="triggerUpload">导入图片</n-button>
             <input ref="fileInputRef" type="file" accept="image/*" hidden @change="onFileUpload" />
-            <n-button size="tiny" @click="toggleWebcam">{{ webcamActive ? "关闭摄像头" : "电脑摄像头" }}</n-button>
+            <n-button size="tiny" @click="toggleWebcam">{{ webcamActive ? "关闭相机" : "摄像头" }}</n-button>
             <n-button size="tiny" :type="dragRoiMode ? 'warning' : 'default'" @click="toggleDragRoi">框选 ROI</n-button>
-            <n-button size="tiny" @click="resetRoi">重置 ROI</n-button>
-          </n-space>
-          <span class="muted mono" style="font-size:11px">{{ tplStatus }}</span>
-        </div>
+            <n-button size="tiny" @click="resetRoi">重置</n-button>
+          </div>
 
-        <div class="ctrl-band between">
-          <n-space size="small" align="center">
-            <span class="ctrl-key">比例尺(mm)</span>
-            <n-input-number v-model:value="refMm" size="tiny" :min="1" :max="500" :step="0.5" style="width:82px" />
+          <div class="ctrl-group">
+            <span class="ctrl-key">比例尺</span>
+            <n-input-number v-model:value="refMm" size="tiny" :min="1" :max="500" :step="0.5" style="width:74px" />
             <n-button size="tiny" @click="calibrateScale">标定</n-button>
-          </n-space>
-          <n-space size="small" align="center">
-            <span class="ctrl-key">槽位</span>
-            <n-select v-model:value="activeSlot" size="tiny" :options="TEMPLATE_SLOTS" style="width:124px" />
+            <span class="dock-sep" />
+            <n-select v-model:value="activeSlot" size="tiny" :options="TEMPLATE_SLOTS" style="width:116px" />
             <n-button size="tiny" @click="saveSlot">存入</n-button>
             <n-button size="tiny" @click="loadSlot">加载</n-button>
-          </n-space>
-          <n-button size="tiny" :type="voiceAlertEnabled ? 'primary' : 'default'" @click="toggleVoice">
-            语音预警: {{ voiceAlertEnabled ? "开" : "关" }}
-          </n-button>
+            <span class="dock-sep" />
+            <n-button size="tiny" :type="voiceAlertEnabled ? 'primary' : 'default'" @click="toggleVoice">
+              语音: {{ voiceAlertEnabled ? "开" : "关" }}
+            </n-button>
+          </div>
         </div>
       </div>
     </section>
@@ -529,37 +526,53 @@ onUnmounted(() => {
   color: #e6eaf2;
 }
 
+.tb-sep,
+.dock-sep {
+  display: inline-block;
+  width: 1px;
+  height: 16px;
+  background: #2f3644;
+  margin: 0 2px;
+}
+
 .tele-badge {
-  font-size: 12px;
-  color: #9aa4b8;
-  background: #1a1d24;
+  font-size: 11.5px;
+  color: #a6b0c4;
+  background: #0f1217;
   border: 1px solid #2b303a;
-  padding: 2px 7px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+  padding: 2px 8px;
   border-radius: 3px;
 }
 
 .canvas-stage {
   flex: 1;
-  min-height: 280px;
-  background-color: #0b0d10;
-  background-image: radial-gradient(rgba(43, 125, 233, 0.12) 1px, transparent 1px);
-  background-size: 20px 20px;
+  min-height: 300px;
+  background-color: #06080b;
+  background-image:
+    linear-gradient(90deg, rgba(148, 163, 184, 0.14) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(148, 163, 184, 0.14) 1px, transparent 1px),
+    radial-gradient(rgba(43, 125, 233, 0.11) 1px, transparent 1px);
+  background-size: 64px 8px, 8px 64px, 24px 24px;
+  background-position: top left, top left, center center;
+  background-repeat: repeat-x, repeat-y, repeat;
   border: 1px solid #2b303a;
+  box-shadow: inset 0 4px 18px rgba(0, 0, 0, 0.85), inset 0 0 0 1px #191e27;
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 6px;
+  padding: 10px;
   overflow: hidden;
 }
 
 .canvas-stage canvas {
   max-width: 100%;
-  max-height: 496px;
+  max-height: 556px;
   width: auto;
   height: auto;
   aspect-ratio: 4 / 3;
   display: block;
-  box-shadow: 0 0 0 1px #2b303a;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.65), 0 0 0 1px #323946;
 }
 
 .canvas-stage canvas.drag-mode { cursor: crosshair; }
@@ -570,7 +583,7 @@ onUnmounted(() => {
   flex-wrap: wrap;
   gap: 8px;
   padding: 5px 10px;
-  background: #171a20;
+  background: #101318;
   border: 1px solid #2b303a;
   border-top: none;
   font-size: 11.5px;
@@ -579,12 +592,13 @@ onUnmounted(() => {
 
 .bench-controls {
   margin-top: 8px;
-  background: #181b22;
+  background: linear-gradient(180deg, #1c2028 0%, #161920 100%);
   border: 1px solid #2b303a;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   padding: 8px 10px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
 }
 
 .ctrl-band {
@@ -592,8 +606,8 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  padding-bottom: 6px;
-  border-bottom: 1px solid #242832;
+  padding-bottom: 7px;
+  border-bottom: 1px solid #252a34;
 }
 
 .ctrl-band:last-child {
@@ -602,12 +616,21 @@ onUnmounted(() => {
 }
 
 .ctrl-band.between { justify-content: space-between; }
-.ctrl-key { font-size: 12px; color: #8b93a6; }
+.ctrl-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ctrl-key { font-size: 12px; color: #9aa4b8; }
+.readout-pill {
+  display: inline-block;
+  padding: 1px 6px;
+  background: #0d1015;
+  border: 1px solid #2b303a;
+  border-radius: 2px;
+  color: #e6edf3;
+}
 .slider-group { display: flex; align-items: center; gap: 10px; }
 
 /* 右侧属性检查器 */
 .inspector-pane {
-  background: #181b21;
+  background: linear-gradient(180deg, #191d24 0%, #15181e 100%);
   display: flex;
   flex-direction: column;
   min-height: 0;
