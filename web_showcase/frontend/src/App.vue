@@ -1,5 +1,5 @@
 <template>
-  <n-config-provider :theme="darkTheme" :theme-overrides="themeOverrides">
+  <n-config-provider :theme="null" :theme-overrides="themeOverrides">
     <n-message-provider>
       <WorkstationShell
         v-model:activeTab="activeTab"
@@ -45,7 +45,7 @@
 
 <script setup>
 import { onBeforeUnmount, onMounted, reactive, ref } from "vue";
-import { NConfigProvider, NMessageProvider, darkTheme } from "naive-ui";
+import { NConfigProvider, NMessageProvider } from "naive-ui";
 import { inspectorApi } from "./api/inspector";
 import WorkstationShell from "./layouts/WorkstationShell.vue";
 import LiveBenchView from "./views/LiveBenchView.vue";
@@ -56,58 +56,67 @@ import SystemView from "./views/SystemView.vue";
 
 const themeOverrides = {
   common: {
-    bodyColor: "#121418",
-    cardColor: "#181b21",
-    modalColor: "#181b21",
-    popoverColor: "#1d2128",
-    tableColor: "#181b21",
-    borderColor: "#2b303a",
-    primaryColor: "#2b7de9",
-    primaryColorHover: "#4090f5",
-    primaryColorPressed: "#1d66c7",
-    borderRadius: "2px",
-    borderRadiusSmall: "2px",
-    fontFamily: '"Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Segoe UI", system-ui, sans-serif',
-    fontFamilyMono: '"Cascadia Mono", "JetBrains Mono", "Consolas", monospace',
+    bodyColor: "#f3f5f8",
+    cardColor: "#ffffff",
+    modalColor: "#ffffff",
+    popoverColor: "#ffffff",
+    tableColor: "#ffffff",
+    borderColor: "#dfe3ea",
+    primaryColor: "#1d4ed8",
+    primaryColorHover: "#1e40af",
+    primaryColorPressed: "#1e3a8a",
+    successColor: "#15803d",
+    errorColor: "#dc2626",
+    warningColor: "#b45309",
+    textColorBase: "#111827",
+    textColor1: "#111827",
+    textColor2: "#374151",
+    textColor3: "#6b7280",
+    borderRadius: "4px",
+    borderRadiusSmall: "4px",
+    fontFamily: '"Microsoft YaHei UI", "PingFang SC", "Segoe UI", system-ui, sans-serif',
+    fontFamilyMono: '"Cascadia Mono", "Consolas", monospace',
   },
   DataTable: {
-    thColor: "#15181e",
-    tdColor: "#181b21",
-    tdColorHover: "#1f242d",
-    borderColor: "#2b303a",
-    thTextColor: "#8b949e",
-    tdTextColor: "#d0d7de",
+    thColor: "#f8fafc",
+    tdColor: "#ffffff",
+    tdColorHover: "#f1f5f9",
+    borderColor: "#e5e7eb",
+    thTextColor: "#374151",
+    tdTextColor: "#111827",
+    thFontWeight: "600",
   },
   Message: {
-    color: "#1c2128",
-    colorSuccess: "#1c2128",
-    colorInfo: "#1c2128",
-    colorWarning: "#1c2128",
-    colorError: "#1c2128",
-    textColor: "#e6edf3",
-    textColorSuccess: "#e6edf3",
-    textColorInfo: "#e6edf3",
-    textColorWarning: "#e6edf3",
-    textColorError: "#e6edf3",
-    borderRadius: "2px",
+    color: "#ffffff",
+    colorSuccess: "#ffffff",
+    colorInfo: "#ffffff",
+    colorWarning: "#ffffff",
+    colorError: "#ffffff",
+    textColor: "#111827",
+    textColorSuccess: "#111827",
+    textColorInfo: "#111827",
+    textColorWarning: "#111827",
+    textColorError: "#111827",
+    boxShadow: "0 4px 12px rgba(15, 23, 42, 0.12)",
+    borderRadius: "4px",
   },
   Button: {
-    heightTiny: "26px",
-    heightSmall: "30px",
+    heightTiny: "28px",
+    heightSmall: "32px",
     fontSizeTiny: "12.5px",
     fontSizeSmall: "13px",
     paddingTiny: "0 11px",
     paddingSmall: "0 14px",
-    borderRadiusTiny: "3px",
-    borderRadiusSmall: "3px",
+    borderRadiusTiny: "4px",
+    borderRadiusSmall: "4px",
     fontWeight: "500",
-    color: "#21262d",
-    colorHover: "#2a313c",
-    colorPressed: "#191d24",
-    border: "1px solid #38404d",
-    borderHover: "1px solid #58a6ff",
-    textColor: "#e6edf3",
-    textColorHover: "#ffffff",
+    color: "#ffffff",
+    colorHover: "#f8fafc",
+    colorPressed: "#f1f5f9",
+    border: "1px solid #d0d5dd",
+    borderHover: "1px solid #98a2b3",
+    textColor: "#1f2937",
+    textColorHover: "#111827",
   },
 };
 

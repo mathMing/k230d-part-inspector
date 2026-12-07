@@ -510,30 +510,21 @@ export function evaluateFrame({
       outCtx.setLineDash([]);
     }
 
-    // 光学暗角微遮罩（仅做视觉取景景深）
-    const vig = outCtx.createRadialGradient(WORK_W / 2, WORK_H / 2, WORK_H * 0.35, WORK_W / 2, WORK_H / 2, WORK_W * 0.72);
-    vig.addColorStop(0, "rgba(0, 0, 0, 0)");
-    vig.addColorStop(1, "rgba(6, 9, 14, 0.28)");
-    outCtx.fillStyle = vig;
-    outCtx.fillRect(0, 0, WORK_W, WORK_H);
-
-    // 极简半透明角标 HUD（替代生硬黑条）
-    outCtx.fillStyle = "rgba(13, 16, 22, 0.78)";
-    outCtx.fillRect(16, 14, 272, 34);
-    outCtx.strokeStyle = "rgba(88, 166, 255, 0.35)";
+    // 简洁工程角标 HUD（浅色磨砂底，无黑边暗角）
+    outCtx.fillStyle = "rgba(255, 255, 255, 0.88)";
+    outCtx.fillRect(16, 14, 246, 32);
+    outCtx.strokeStyle = "rgba(148, 163, 184, 0.55)";
     outCtx.lineWidth = 1.5;
-    outCtx.strokeRect(16, 14, 272, 34);
-    outCtx.fillStyle = "#dbe4f0";
-    outCtx.font = "600 17px 'Microsoft YaHei UI', Consolas, sans-serif";
-    outCtx.fillText("GC2093 · 1280×960 HD", 28, 37);
+    outCtx.strokeRect(16, 14, 246, 32);
+    outCtx.fillStyle = "#1e293b";
+    outCtx.font = "600 16px 'Microsoft YaHei UI', sans-serif";
+    outCtx.fillText("GC2093 · 1280×960", 28, 36);
 
-    outCtx.fillStyle = isOk ? "rgba(35, 134, 54, 0.9)" : "rgba(218, 54, 51, 0.92)";
-    outCtx.fillRect(986, 14, 278, 34);
-    outCtx.strokeStyle = isOk ? "rgba(110, 231, 183, 0.45)" : "rgba(252, 165, 165, 0.45)";
-    outCtx.strokeRect(986, 14, 278, 34);
+    outCtx.fillStyle = isOk ? "rgba(22, 163, 74, 0.92)" : "rgba(220, 38, 38, 0.92)";
+    outCtx.fillRect(1002, 14, 262, 32);
     outCtx.fillStyle = "#ffffff";
-    outCtx.font = "bold 18px 'Cascadia Mono', Consolas, monospace";
-    outCtx.fillText(`${isOk ? "OK" : "NG"} [${reason}]`, 1002, 37);
+    outCtx.font = "bold 17px 'Segoe UI', Consolas, sans-serif";
+    outCtx.fillText(`${isOk ? "OK" : "NG"} [${reason}]`, 1018, 36);
   }
 
   return {

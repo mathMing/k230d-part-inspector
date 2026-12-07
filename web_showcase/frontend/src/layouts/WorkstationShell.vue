@@ -1,21 +1,16 @@
 <template>
   <div class="ws-root">
-    <!-- 顶部 38px 工业桌面软件命令栏 -->
+    <!-- 顶部简洁工程标题栏 -->
     <header class="ws-titlebar">
       <div class="ws-brand">
-        <span class="ws-logo mono">VM·K230D</span>
-        <span class="ws-title">零件几何特征视觉质检工作站</span>
-        <span class="ws-ver mono">v2.4</span>
+        <span class="ws-title">K230D 零件视觉质检系统</span>
+        <span class="ws-subtitle">端边协同几何检测与 SPC 台账</span>
       </div>
 
       <div class="ws-cmd-group">
         <n-button size="tiny" quaternary @click="$emit('toggle-poll')">
-          <span
-            class="dot"
-            :class="{ 'led-on': livePolling }"
-            :style="{ background: livePolling ? '#2ea043' : '#6e7681', color: livePolling ? '#2ea043' : 'transparent' }"
-          />
-          {{ livePolling ? "轮询 2s" : "已暂停" }}
+          <span class="dot" :style="{ background: livePolling ? '#16a34a' : '#9ca3af' }" />
+          {{ livePolling ? "实时同步中" : "已暂停同步" }}
         </n-button>
         <div class="v-sep" />
         <n-button
@@ -23,25 +18,25 @@
           :type="streamStatus.running ? 'success' : 'primary'"
           @click="$emit('toggle-stream')"
         >
-          {{ streamStatus.running ? `停止回传 (${streamStatus.rx_count})` : "连接 K230D (COM9)" }}
+          {{ streamStatus.running ? `断开串口 (${streamStatus.rx_count})` : "连接开发板 (COM9)" }}
         </n-button>
-        <n-button size="tiny" @click="$emit('clear-all')">清空重新演示</n-button>
+        <n-button size="tiny" @click="$emit('clear-all')">清空记录</n-button>
       </div>
     </header>
 
-    <!-- 中间主体：左侧垂直 Activity Bar + 右侧主工作区 -->
+    <!-- 主体：左侧精简导航 + 右侧工作区 -->
     <div class="ws-body">
-      <aside class="ws-activitybar" aria-label="工作区导航">
+      <aside class="ws-sidebar" aria-label="功能导航">
         <button
           v-for="item in navItems"
           :key="item.key"
-          class="act-btn"
+          class="nav-btn"
           :class="{ active: activeTab === item.key }"
           :title="item.fullLabel"
           @click="$emit('update:activeTab', item.key)"
         >
-          <span class="act-icon" v-html="item.svg" />
-          <span class="act-label">{{ item.shortLabel }}</span>
+          <span class="nav-icon" v-html="item.svg" />
+          <span class="nav-label">{{ item.shortLabel }}</span>
         </button>
       </aside>
 
@@ -50,25 +45,21 @@
       </main>
     </div>
 
-    <!-- 底部 24px 全局状态栏 -->
-    <footer class="ws-statusbar mono">
+    <!-- 底部状态栏 -->
+    <footer class="ws-statusbar">
       <div class="sb-left">
         <span class="sb-item">
-          <span
-            class="dot"
-            :class="{ 'led-on': streamStatus.running }"
-            :style="{ background: streamStatus.running ? '#2ea043' : '#8b93a6', color: streamStatus.running ? '#2ea043' : 'transparent' }"
-          />
-          {{ streamStatus.running ? "COM9 在线回传" : "COM9 待机" }}
+          <span class="dot" :style="{ background: streamStatus.running ? '#16a34a' : '#9ca3af' }" />
+          {{ streamStatus.running ? "COM9 已连接" : "COM9 未连接" }}
         </span>
-        <span class="sb-sep">|</span>
-        <span class="sb-item">引擎: Canny + Blob + LSD</span>
-        <span class="sb-sep">|</span>
-        <span class="sb-item">存档: {{ recordCount }} 件</span>
+        <span class="sb-sep">·</span>
+        <span class="sb-item">算法：Canny + Blob + LSD</span>
+        <span class="sb-sep">·</span>
+        <span class="sb-item">已存档 {{ recordCount }} 件</span>
       </div>
       <div class="sb-right">
-        <span class="sb-item">最新号: {{ lastCode }}</span>
-        <span class="sb-sep">|</span>
+        <span class="sb-item">最近状态：{{ lastCode }}</span>
+        <span class="sb-sep">·</span>
         <span class="sb-item">DNK230D CanMV</span>
       </div>
     </footer>
@@ -90,32 +81,32 @@ const navItems = [
   {
     key: "live",
     shortLabel: "检测台",
-    fullLabel: "实时质检演示台",
-    svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="14" rx="1"/><circle cx="12" cy="11" r="3"/><path d="M8 21h8"/></svg>'
+    fullLabel: "实时视觉检测台",
+    svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="4" width="18" height="14" rx="2"/><circle cx="12" cy="11" r="3"/><path d="M8 21h8"/></svg>'
   },
   {
     key: "analytics",
-    shortLabel: "SPC",
-    fullLabel: "产线统计与台账",
-    svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-6"/></svg>'
+    shortLabel: "统计",
+    fullLabel: "SPC 统计与台账",
+    svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-6"/></svg>'
   },
   {
     key: "gallery",
     shortLabel: "图库",
-    fullLabel: "留证画廊",
-    svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="1"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg>'
+    fullLabel: "检测样本图库",
+    svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg>'
   },
   {
     key: "eval",
     shortLabel: "评测",
-    fullLabel: "F2-1 准确率评测",
-    svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>'
+    fullLabel: "样本准确率评测",
+    svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>'
   },
   {
     key: "architecture",
     shortLabel: "工程",
-    fullLabel: "系统架构与源码",
-    svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>'
+    fullLabel: "工程架构与板端源码",
+    svg: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>'
   }
 ];
 </script>
@@ -126,48 +117,38 @@ const navItems = [
   flex-direction: column;
   height: 100vh;
   overflow: hidden;
-  background: #121418;
+  background: #f3f5f8;
+  color: #111827;
 }
 
 .ws-titlebar {
-  height: 40px;
+  height: 44px;
   flex-shrink: 0;
-  background: linear-gradient(180deg, #212630 0%, #171a21 100%);
-  border-bottom: 1px solid #2b303a;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 4px rgba(0, 0, 0, 0.45);
+  background: #ffffff;
+  border-bottom: 1px solid #e2e5ea;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px;
+  padding: 0 16px;
   gap: 12px;
 }
 
 .ws-brand {
   display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.ws-logo {
-  font-size: 11px;
-  font-weight: 700;
-  color: #cbd5e1;
-  background: #242933;
-  border: 1px solid #383f4d;
-  padding: 1px 6px;
-  border-radius: 2px;
+  align-items: baseline;
+  gap: 10px;
 }
 
 .ws-title {
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 600;
-  letter-spacing: 0.2px;
-  color: #eef2f8;
+  color: #111827;
+  letter-spacing: -0.01em;
 }
 
-.ws-ver {
-  font-size: 11.5px;
-  color: #8c96ab;
+.ws-subtitle {
+  font-size: 12.5px;
+  color: #6b7280;
 }
 
 .ws-cmd-group {
@@ -179,7 +160,7 @@ const navItems = [
 .v-sep {
   width: 1px;
   height: 16px;
-  background: #2e3440;
+  background: #e2e5ea;
 }
 
 .ws-body {
@@ -188,22 +169,23 @@ const navItems = [
   display: flex;
 }
 
-.ws-activitybar {
-  width: 58px;
+.ws-sidebar {
+  width: 68px;
   flex-shrink: 0;
-  background: linear-gradient(90deg, #171a21 0%, #13161b 100%);
-  border-right: 1px solid #2b303a;
+  background: #f8fafc;
+  border-right: 1px solid #e2e5ea;
   display: flex;
   flex-direction: column;
-  padding-top: 6px;
+  padding: 8px 6px;
+  gap: 4px;
 }
 
-.act-btn {
+.nav-btn {
   background: transparent;
   border: none;
-  border-left: 2px solid transparent;
-  color: #7c8599;
-  padding: 10px 4px;
+  border-radius: 6px;
+  color: #4b5563;
+  padding: 9px 4px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -212,20 +194,19 @@ const navItems = [
   transition: color 0.12s ease, background 0.12s ease;
 }
 
-.act-btn:hover {
-  color: #e2e6ee;
-  background: rgba(255, 255, 255, 0.04);
+.nav-btn:hover {
+  color: #111827;
+  background: #eef2f6;
 }
 
-.act-btn.active {
-  color: #ffffff;
-  border-left-color: #3b82f6;
-  background: linear-gradient(90deg, rgba(43, 125, 233, 0.18) 0%, rgba(31, 36, 45, 0.92) 100%);
+.nav-btn.active {
+  color: #1d4ed8;
+  background: #e8f0fe;
+  font-weight: 600;
 }
 
-.act-label {
-  font-size: 11.5px;
-  font-weight: 500;
+.nav-label {
+  font-size: 12px;
   line-height: 1.1;
 }
 
@@ -234,23 +215,25 @@ const navItems = [
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  background: #121418;
+  background: #f3f5f8;
 }
 
 .ws-statusbar {
-  height: 24px;
+  height: 26px;
   flex-shrink: 0;
-  background: #181b21;
-  border-top: 1px solid #2b303a;
-  padding: 0 12px;
+  background: #ffffff;
+  border-top: 1px solid #e2e5ea;
+  padding: 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11.5px;
-  color: #9aa4b8;
+  font-size: 12px;
+  color: #4b5563;
+  font-variant-numeric: tabular-nums;
 }
 
-.sb-left, .sb-right {
+.sb-left,
+.sb-right {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -259,11 +242,11 @@ const navItems = [
 .sb-item {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
 }
 
 .sb-sep {
-  color: #363c48;
+  color: #cbd5e1;
 }
 
 .dot {
@@ -271,9 +254,5 @@ const navItems = [
   width: 7px;
   height: 7px;
   border-radius: 50%;
-}
-
-.dot.led-on {
-  box-shadow: 0 0 7px currentColor;
 }
 </style>

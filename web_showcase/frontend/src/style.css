@@ -1,56 +1,53 @@
 :root {
-  --font-ui: "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, "Liberation Mono", monospace;
+  --font-ui: "Microsoft YaHei UI", "PingFang SC", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-num: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", monospace;
+
+  --bg-app: #f3f5f8;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f8fafc;
+  --border-color: #e2e5ea;
+  --border-strong: #cfd5df;
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-muted: #6b7280;
+  --accent: #1d4ed8;
 }
 
 body {
   margin: 0;
-  background: #121418;
-  color: #e6eaf2;
+  background: var(--bg-app);
+  color: var(--text-primary);
   font-family: var(--font-ui);
   font-size: 13.5px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
 }
 
-.mono,
+.mono {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
 code,
 pre {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
-/* 定制工业风细滚动条 */
+/* 简洁浅色滚动条 */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #14161a;
+  background: #f1f3f6;
 }
 ::-webkit-scrollbar-thumb {
-  background: #343946;
-  border-radius: 3px;
+  background: #cbd2dd;
+  border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #484f60;
-}
-
-/* 卡片与高分屏按钮锐利度强化 */
-.n-card {
-  border-color: #2a2f3a !important;
-}
-
-button,
-.n-button {
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-  letter-spacing: 0.2px;
-}
-
-.n-button:not(.n-button--text-type) {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  background: #9aa3b2;
 }

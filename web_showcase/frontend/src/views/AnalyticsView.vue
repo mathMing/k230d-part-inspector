@@ -217,15 +217,15 @@ function renderCharts() {
     xAxis: {
       type: "category",
       data: labels,
-      axisLine: { lineStyle: { color: "#2b303a" } },
-      axisLabel: { color: "#8b949e", fontSize: 10 },
+      axisLine: { lineStyle: { color: "#d0d5dd" } },
+      axisLabel: { color: "#4b5563", fontSize: 11 },
     },
     yAxis: {
       type: "value",
       min: -yLimit,
       max: yLimit,
-      axisLabel: { color: "#8b949e", fontSize: 10, formatter: "{value}%" },
-      splitLine: { lineStyle: { color: "#22262e" } },
+      axisLabel: { color: "#4b5563", fontSize: 11, formatter: "{value}%" },
+      splitLine: { lineStyle: { color: "#eef1f5" } },
     },
     series: [
       {
@@ -234,18 +234,18 @@ function renderCharts() {
         data: devs,
         smooth: false,
         symbolSize: 6,
-        lineStyle: { color: "#2b7de9", width: 2 },
+        lineStyle: { color: "#1d4ed8", width: 2 },
         itemStyle: {
-          color: (p) => (Math.abs(p.value) > 12 ? "#da3633" : "#2ea043"),
+          color: (p) => (Math.abs(p.value) > 12 ? "#dc2626" : "#16a34a"),
         },
         markLine: {
           silent: true,
           symbol: "none",
-          label: { fontSize: 10, color: "#8b949e" },
+          label: { fontSize: 11, color: "#4b5563" },
           data: [
-            { yAxis: 12, name: "UCL", lineStyle: { color: "#da3633", type: "dashed" } },
-            { yAxis: 0, name: "CL", lineStyle: { color: "#58a6ff", type: "dotted" } },
-            { yAxis: -12, name: "LCL", lineStyle: { color: "#da3633", type: "dashed" } },
+            { yAxis: 12, name: "UCL", lineStyle: { color: "#dc2626", type: "dashed" } },
+            { yAxis: 0, name: "CL", lineStyle: { color: "#1d4ed8", type: "dotted" } },
+            { yAxis: -12, name: "LCL", lineStyle: { color: "#dc2626", type: "dashed" } },
           ],
         },
       },
@@ -260,13 +260,13 @@ function renderCharts() {
     xAxis: {
       type: "category",
       data: labels,
-      axisLine: { lineStyle: { color: "#2b303a" } },
-      axisLabel: { color: "#8b949e", fontSize: 10 },
+      axisLine: { lineStyle: { color: "#d0d5dd" } },
+      axisLabel: { color: "#4b5563", fontSize: 11 },
     },
     yAxis: {
       type: "value",
-      axisLabel: { color: "#8b949e", fontSize: 10, formatter: "{value}ms" },
-      splitLine: { lineStyle: { color: "#22262e" } },
+      axisLabel: { color: "#4b5563", fontSize: 11, formatter: "{value}ms" },
+      splitLine: { lineStyle: { color: "#eef1f5" } },
     },
     series: [
       {
@@ -274,7 +274,7 @@ function renderCharts() {
         type: "bar",
         barMaxWidth: 18,
         data: cycles,
-        itemStyle: { color: "#3b82f6" },
+        itemStyle: { color: "#2563eb", borderRadius: [2, 2, 0, 0] },
       },
     ],
   });
@@ -340,7 +340,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: #121418;
+  background: #f3f5f8;
   overflow-y: auto;
 }
 
@@ -349,8 +349,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   padding: 10px 16px;
-  background: #181b21;
-  border-bottom: 1px solid #2b303a;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e5ea;
   flex-shrink: 0;
 }
 
@@ -363,11 +363,11 @@ onBeforeUnmount(() => {
 .toolbar-title {
   font-size: 13px;
   font-weight: 600;
-  color: #e2e6ee;
+  color: #111827;
 }
 
 .toolbar-sep {
-  color: #2b303a;
+  color: #e2e5ea;
 }
 
 .kpi-strip {
@@ -384,26 +384,26 @@ onBeforeUnmount(() => {
 
 .kpi-label {
   font-size: 12px;
-  color: #8b949e;
+  color: #6b7280;
 }
 
 .kpi-val {
-  font-family: var(--font-mono);
+  font-family: var(--font-num);
   font-size: 13px;
   font-weight: 700;
-  color: #e2e6ee;
+  color: #111827;
 }
 
 .kpi-val.ok {
-  color: #3fb950;
+  color: #16a34a;
 }
 
 .kpi-val.ng {
-  color: #f85149;
+  color: #dc2626;
 }
 
 .kpi-val.accent {
-  color: #58a6ff;
+  color: #1d4ed8;
 }
 
 .toolbar-actions {
@@ -414,24 +414,31 @@ onBeforeUnmount(() => {
 .ind-btn {
   height: 30px;
   padding: 0 14px;
-  border: 1px solid #38404d;
+  border: 1px solid #d0d5dd;
   border-radius: 3px;
-  background: #21262d;
-  color: #e6edf3;
+  background: #ffffff;
+  color: #1f2937;
   font-size: 12.5px;
   font-weight: 500;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.02);
   cursor: pointer;
 }
 
 .ind-btn:hover:not(:disabled) {
-  border-color: #58a6ff;
-  color: #ffffff;
+  background: #f8fafc;
+  border-color: #1d4ed8;
+  color: #1d4ed8;
 }
 
 .ind-btn.primary {
-  background: #1f6feb;
-  border-color: #2b7de9;
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+.ind-btn.primary:hover:not(:disabled) {
+  background: #1e40af;
+  border-color: #1e40af;
   color: #ffffff;
 }
 
@@ -443,15 +450,15 @@ onBeforeUnmount(() => {
 .charts-split {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  border-bottom: 1px solid #2b303a;
-  background: #181b21;
+  border-bottom: 1px solid #e2e5ea;
+  background: #ffffff;
   flex-shrink: 0;
 }
 
 .chart-pane {
   display: flex;
   flex-direction: column;
-  border-right: 1px solid #2b303a;
+  border-right: 1px solid #e2e5ea;
 }
 
 .chart-pane:last-child {
@@ -463,20 +470,20 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   padding: 8px 14px;
-  background: #15181e;
-  border-bottom: 1px solid #2b303a;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e5ea;
 }
 
 .pane-title {
   font-size: 12px;
   font-weight: 600;
-  color: #c9d1d9;
+  color: #374151;
 }
 
 .pane-meta {
-  font-family: var(--font-mono);
+  font-family: var(--font-num);
   font-size: 12px;
-  color: #8b949e;
+  color: #6b7280;
 }
 
 .chart-canvas {
@@ -488,7 +495,7 @@ onBeforeUnmount(() => {
   flex: 1;
   display: flex;
   flex-direction: column;
-  background: #121418;
+  background: #f3f5f8;
 }
 
 .table-wrap {
@@ -496,19 +503,19 @@ onBeforeUnmount(() => {
 }
 
 :deep(.mono-cell) {
-  font-family: var(--font-mono);
+  font-family: var(--font-num);
   font-size: 12px;
 }
 
 :deep(.muted-cell) {
-  color: #6e7681;
+  color: #9ca3af;
   font-size: 12px;
 }
 
 .modal-img {
   width: 100%;
   border-radius: 2px;
-  border: 1px solid #2b303a;
+  border: 1px solid #e2e5ea;
   display: block;
 }
 </style>

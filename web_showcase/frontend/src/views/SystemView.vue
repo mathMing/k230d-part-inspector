@@ -83,7 +83,7 @@ async function copyCode() {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: #121418;
+  background: #f3f5f8;
   overflow: hidden;
 }
 
@@ -92,8 +92,8 @@ async function copyCode() {
   align-items: center;
   justify-content: space-between;
   padding: 10px 16px;
-  background: #181b21;
-  border-bottom: 1px solid #2b303a;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e5ea;
   flex-shrink: 0;
 }
 
@@ -106,25 +106,25 @@ async function copyCode() {
 .toolbar-title {
   font-size: 13px;
   font-weight: 600;
-  color: #e2e6ee;
+  color: #111827;
 }
 
 .toolbar-sep {
-  color: #2b303a;
+  color: #e2e5ea;
 }
 
 .toolbar-meta {
-  font-family: var(--font-mono);
+  font-family: var(--font-num);
   font-size: 12px;
-  color: #8b949e;
+  color: #6b7280;
 }
 
 .ind-btn {
   height: 30px;
   padding: 0 14px;
-  border: 1px solid #2b7de9;
+  border: 1px solid #1d4ed8;
   border-radius: 3px;
-  background: #1f6feb;
+  background: #1d4ed8;
   color: #ffffff;
   font-size: 12.5px;
   font-weight: 500;
@@ -140,8 +140,8 @@ async function copyCode() {
 }
 
 .arch-pane {
-  background: #181b21;
-  border-right: 1px solid #2b303a;
+  background: #ffffff;
+  border-right: 1px solid #e2e5ea;
   overflow-y: auto;
 }
 
@@ -150,24 +150,24 @@ async function copyCode() {
   align-items: center;
   justify-content: space-between;
   padding: 8px 14px;
-  background: #15181e;
-  border-bottom: 1px solid #2b303a;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e5ea;
 }
 
 .subhead {
-  border-top: 1px solid #2b303a;
+  border-top: 1px solid #e2e5ea;
 }
 
 .pane-title {
   font-size: 12px;
   font-weight: 600;
-  color: #c9d1d9;
+  color: #374151;
 }
 
 .pane-meta {
-  font-family: var(--font-mono);
+  font-family: var(--font-num);
   font-size: 12px;
-  color: #8b949e;
+  color: #6b7280;
 }
 
 .pipeline-list {
@@ -181,29 +181,29 @@ async function copyCode() {
   display: flex;
   gap: 10px;
   padding: 8px 10px;
-  background: #121418;
-  border: 1px solid #2b303a;
+  background: #f3f5f8;
+  border: 1px solid #e2e5ea;
   border-radius: 2px;
 }
 
 .pipe-idx {
-  font-family: var(--font-mono);
+  font-family: var(--font-num);
   font-size: 12px;
   font-weight: 700;
-  color: #58a6ff;
+  color: #1d4ed8;
   flex-shrink: 0;
 }
 
 .pipe-title {
   font-size: 12px;
   font-weight: 600;
-  color: #e2e6ee;
+  color: #111827;
   margin-bottom: 2px;
 }
 
 .pipe-desc {
   font-size: 12px;
-  color: #8b949e;
+  color: #6b7280;
   line-height: 1.45;
 }
 
@@ -218,33 +218,33 @@ async function copyCode() {
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
-  border-bottom: 1px solid #22262e;
+  border-bottom: 1px solid #eef1f5;
   font-size: 12px;
 }
 
 .check-name {
   font-weight: 600;
-  color: #c9d1d9;
+  color: #374151;
 }
 
 .check-target {
-  color: #8b949e;
+  color: #6b7280;
   font-size: 12px;
 }
 
 .check-status {
   text-align: right;
-  font-family: var(--font-mono);
+  font-family: var(--font-num);
   font-size: 12px;
   font-weight: 700;
-  color: #3fb950;
+  color: #16a34a;
 }
 
 .code-pane {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: #0d1015;
+  background: #f8fafc;
 }
 
 .code-viewer {
@@ -252,9 +252,9 @@ async function copyCode() {
   margin: 0;
   padding: 14px 16px;
   overflow: auto;
-  font-family: var(--font-mono);
+  font-family: var(--font-num);
   font-size: 12px;
   line-height: 1.55;
-  color: #c9d1d9;
+  color: #374151;
 }
 </style>

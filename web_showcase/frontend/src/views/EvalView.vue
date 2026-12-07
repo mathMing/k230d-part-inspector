@@ -166,7 +166,7 @@ const columns = [
     render: (r) =>
       h(
         "span",
-        { style: { color: r.truth === r.pred ? "#3fb950" : "#f85149", fontWeight: 700, fontSize: "12px" } },
+        { style: { color: r.truth === r.pred ? "#16a34a" : "#dc2626", fontWeight: 700, fontSize: "12px" } },
         r.truth === r.pred ? "PASS" : "ERR"
       ),
   },
@@ -329,7 +329,7 @@ async function handleBatchFiles(e) {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: #121418;
+  background: #f3f5f8;
   overflow: hidden;
 }
 
@@ -338,8 +338,8 @@ async function handleBatchFiles(e) {
   align-items: center;
   justify-content: space-between;
   padding: 10px 16px;
-  background: #181b21;
-  border-bottom: 1px solid #2b303a;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e5ea;
   flex-shrink: 0;
 }
 
@@ -352,16 +352,16 @@ async function handleBatchFiles(e) {
 .toolbar-title {
   font-size: 13px;
   font-weight: 600;
-  color: #e2e6ee;
+  color: #111827;
 }
 
 .toolbar-sep {
-  color: #2b303a;
+  color: #e2e5ea;
 }
 
 .toolbar-meta {
   font-size: 12px;
-  color: #8b949e;
+  color: #6b7280;
 }
 
 .toolbar-actions {
@@ -372,19 +372,19 @@ async function handleBatchFiles(e) {
 .ind-btn {
   height: 30px;
   padding: 0 14px;
-  border: 1px solid #38404d;
+  border: 1px solid #d0d5dd;
   border-radius: 3px;
-  background: #21262d;
-  color: #e6edf3;
+  background: #ffffff;
+  color: #1f2937;
   font-size: 12.5px;
   font-weight: 500;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.02);
   cursor: pointer;
 }
 
 .ind-btn.primary {
-  background: #1f6feb;
-  border-color: #2b7de9;
+  background: #1d4ed8;
+  border-color: #1d4ed8;
   color: #ffffff;
 }
 
@@ -396,8 +396,8 @@ async function handleBatchFiles(e) {
 }
 
 .eval-summary {
-  background: #181b21;
-  border-right: 1px solid #2b303a;
+  background: #ffffff;
+  border-right: 1px solid #e2e5ea;
   display: flex;
   flex-direction: column;
 }
@@ -407,53 +407,53 @@ async function handleBatchFiles(e) {
   align-items: center;
   justify-content: space-between;
   padding: 8px 14px;
-  background: #15181e;
-  border-bottom: 1px solid #2b303a;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e5ea;
 }
 
 .subhead {
-  border-top: 1px solid #2b303a;
+  border-top: 1px solid #e2e5ea;
 }
 
 .pane-title {
   font-size: 12px;
   font-weight: 600;
-  color: #c9d1d9;
+  color: #374151;
 }
 
 .pane-meta {
-  font-family: var(--font-mono);
+  font-family: var(--font-num);
   font-size: 12px;
-  color: #8b949e;
+  color: #6b7280;
 }
 
 .kpi-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 1px;
-  background: #2b303a;
+  background: #e2e5ea;
 }
 
 .kpi-box {
-  background: #181b21;
+  background: #ffffff;
   padding: 14px 12px;
 }
 
 .kpi-name {
   font-size: 12px;
-  color: #8b949e;
+  color: #6b7280;
   margin-bottom: 4px;
 }
 
 .kpi-num {
-  font-family: var(--font-mono);
+  font-family: var(--font-num);
   font-size: 18px;
   font-weight: 700;
-  color: #e2e6ee;
+  color: #111827;
 }
 
 .kpi-num.accent {
-  color: #58a6ff;
+  color: #1d4ed8;
 }
 
 .matrix-grid {
@@ -465,9 +465,9 @@ async function handleBatchFiles(e) {
 
 .matrix-cell {
   padding: 12px;
-  border: 1px solid #2b303a;
+  border: 1px solid #e2e5ea;
   border-radius: 2px;
-  background: #121418;
+  background: #f3f5f8;
 }
 
 .matrix-cell.tp,
@@ -477,19 +477,19 @@ async function handleBatchFiles(e) {
 
 .matrix-cell.fn,
 .matrix-cell.fp {
-  border-left: 3px solid #da3633;
+  border-left: 3px solid #dc2626;
 }
 
 .m-label {
   font-size: 12px;
-  color: #8b949e;
+  color: #6b7280;
 }
 
 .m-val {
-  font-family: var(--font-mono);
+  font-family: var(--font-num);
   font-size: 20px;
   font-weight: 700;
-  color: #e2e6ee;
+  color: #111827;
   margin-top: 4px;
 }
 
