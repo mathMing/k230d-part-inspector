@@ -91,6 +91,24 @@ const themeOverrides = {
     textColorError: "#e6edf3",
     borderRadius: "2px",
   },
+  Button: {
+    heightTiny: "26px",
+    heightSmall: "30px",
+    fontSizeTiny: "12.5px",
+    fontSizeSmall: "13px",
+    paddingTiny: "0 11px",
+    paddingSmall: "0 14px",
+    borderRadiusTiny: "3px",
+    borderRadiusSmall: "3px",
+    fontWeight: "500",
+    color: "#21262d",
+    colorHover: "#2a313c",
+    colorPressed: "#191d24",
+    border: "1px solid #38404d",
+    borderHover: "1px solid #58a6ff",
+    textColor: "#e6edf3",
+    textColorHover: "#ffffff",
+  },
 };
 
 const activeTab = ref("live");

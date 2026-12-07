@@ -28,7 +28,19 @@ body {
   background: #484f60;
 }
 
-/* 卡片微质感强化 */
+/* 卡片与高分屏按钮锐利度强化 */
 .n-card {
   border-color: #2a2f3a !important;
+}
+
+button,
+.n-button {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  letter-spacing: 0.2px;
+}
+
+.n-button:not(.n-button--text-type) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }

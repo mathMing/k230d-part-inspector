@@ -412,13 +412,15 @@ onBeforeUnmount(() => {
 }
 
 .ind-btn {
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid #30363d;
-  border-radius: 2px;
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid #38404d;
+  border-radius: 3px;
   background: #21262d;
-  color: #c9d1d9;
-  font-size: 12px;
+  color: #e6edf3;
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   cursor: pointer;
 }
 

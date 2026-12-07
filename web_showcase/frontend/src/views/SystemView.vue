@@ -120,13 +120,15 @@ async function copyCode() {
 }
 
 .ind-btn {
-  height: 28px;
-  padding: 0 12px;
+  height: 30px;
+  padding: 0 14px;
   border: 1px solid #2b7de9;
-  border-radius: 2px;
+  border-radius: 3px;
   background: #1f6feb;
   color: #ffffff;
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
   cursor: pointer;
 }
 

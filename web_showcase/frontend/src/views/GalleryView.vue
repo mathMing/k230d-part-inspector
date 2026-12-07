@@ -139,13 +139,15 @@ function openPreview(item) {
 }
 
 .filter-btn {
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid #30363d;
-  border-radius: 2px;
+  height: 30px;
+  padding: 0 13px;
+  border: 1px solid #38404d;
+  border-radius: 3px;
   background: #21262d;
-  color: #8b949e;
-  font-size: 12px;
+  color: #b1bac4;
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   cursor: pointer;
 }
 

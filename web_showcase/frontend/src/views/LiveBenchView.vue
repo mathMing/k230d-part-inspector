@@ -554,7 +554,7 @@ onUnmounted(() => {
 
 .canvas-stage canvas {
   max-width: 100%;
-  max-height: 520px;
+  max-height: 496px;
   width: auto;
   height: auto;
   aspect-ratio: 4 / 3;
