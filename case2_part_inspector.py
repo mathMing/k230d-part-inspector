@@ -85,9 +85,20 @@ CONFIG = {
     "jpg_quality": 45,
     "preview_interval_ms": 650,     # 网页端实时投屏预览间隔（160x120 轻量图 ~2.5KB）
     "preview_quality": 35,
-    "kmodel_path": "/sdcard/models/part_cls.kmodel",  # 可选 K230 KPU 分类模型路径
+    "kmodel_path": "/sdcard/models/part_cls.kmodel",            # 可选 K230 KPU 三合一/分类模型路径
+    "patchcore_kmodel_path": "/sdcard/models/patchcore_feat.kmodel",  # PatchCore-Lite 无监督特征模型
     "ai_ng_thresh": 0.55,
+    "ai_map_thresh": 0.45,
+    "pcore_thresh": 0.28,
+    "pcore_max_protos": 240,
     "ai_infer_interval": 2,         # 开启 KPU 时每 2 帧推理一次以保持 >= 6 FPS
+    "preview_fast_interval_ms": 180,
+
+    # 工业 PLC 气动剔除 / 心跳 GPIO (富余 IO42/IO43/IO44)
+    "plc_ng_pin": 42,
+    "plc_ok_pin": 43,
+    "plc_hb_pin": 44,
+    "plc_pulse_ms": 80,
 }
 
 
@@ -131,6 +142,10 @@ class HostStreamArchive:
             "ai_label": str(metrics.get("ai_label", "GEO_ONLY")),
             "ai_conf": round(float(metrics.get("ai_conf", 0.0)), 3),
             "ai_ms": round(float(metrics.get("ai_ms", 0.0)), 1),
+            "ai_subtype": str(metrics.get("ai_subtype", "NONE")),
+            "anomaly_score": round(float(metrics.get("anomaly_score", 0.0)), 3),
+            "ai_mode": str(metrics.get("ai_mode", "TRITASK")),
+            "ai_heat_boxes": metrics.get("ai_heat_boxes", []),
         }
 
         b64_str = ""
@@ -230,10 +245,96 @@ def init_hardware():
     return sensor, key0, key1, key2, led_r, led_b, beep
 
 
-class KPUHybridClassifier:
-    """K230 KPU (nncase_runtime) 轻量 AI 复检接口，复用 320x240 灰度缓冲且不新增摄像头通道。"""
+class PLCTrigger:
+    """非阻塞工业 PLC 光耦剔除/放行/运行心跳 GPIO 输出驱动（引脚不可用时安全静默降级）。"""
 
-    def __init__(self, kmodel_path):
+    def __init__(self):
+        self.ready = False
+        self.enabled = False
+        self.ng_pin = None
+        self.ok_pin = None
+        self.hb_pin = None
+        self.off_ms = 0
+        try:
+            fpioa = FPIOA()
+            fpioa.set_function(CONFIG["plc_ng_pin"], getattr(FPIOA, "GPIO" + str(CONFIG["plc_ng_pin"])))
+            fpioa.set_function(CONFIG["plc_ok_pin"], getattr(FPIOA, "GPIO" + str(CONFIG["plc_ok_pin"])))
+            fpioa.set_function(CONFIG["plc_hb_pin"], getattr(FPIOA, "GPIO" + str(CONFIG["plc_hb_pin"])))
+            self.ng_pin = Pin(CONFIG["plc_ng_pin"], Pin.OUT, pull=Pin.PULL_NONE, drive=7)
+            self.ok_pin = Pin(CONFIG["plc_ok_pin"], Pin.OUT, pull=Pin.PULL_NONE, drive=7)
+            self.hb_pin = Pin(CONFIG["plc_hb_pin"], Pin.OUT, pull=Pin.PULL_NONE, drive=7)
+            self.ng_pin.value(0)
+            self.ok_pin.value(0)
+            self.hb_pin.value(0)
+            self.ready = True
+        except Exception:
+            self.ready = False
+
+    def trigger(self, is_ok):
+        if not (self.ready and self.enabled):
+            return
+        try:
+            self.ok_pin.value(1 if is_ok else 0)
+            self.ng_pin.value(0 if is_ok else 1)
+            self.off_ms = time.ticks_add(time.ticks_ms(), CONFIG["plc_pulse_ms"])
+        except Exception:
+            pass
+
+    def test_pulse(self):
+        if not self.ready:
+            return False
+        try:
+            self.ng_pin.value(1)
+            self.ok_pin.value(0)
+            self.off_ms = time.ticks_add(time.ticks_ms(), CONFIG["plc_pulse_ms"])
+            return True
+        except Exception:
+            return False
+
+    def update(self):
+        if not self.ready or self.off_ms == 0:
+            return
+        if time.ticks_diff(time.ticks_ms(), self.off_ms) >= 0:
+            try:
+                self.ng_pin.value(0)
+                self.ok_pin.value(0)
+            except Exception:
+                pass
+            self.off_ms = 0
+
+    def heartbeat(self, flag):
+        if self.ready and self.hb_pin is not None:
+            try:
+                self.hb_pin.value(1 if flag else 0)
+            except Exception:
+                pass
+
+    def release(self):
+        try:
+            if self.ng_pin is not None:
+                self.ng_pin.value(0)
+            if self.ok_pin is not None:
+                self.ok_pin.value(0)
+            if self.hb_pin is not None:
+                self.hb_pin.value(0)
+        except Exception:
+            pass
+
+
+class KPUHybridClassifier:
+    """
+    K230 KPU (nncase_runtime) 多引擎端侧复检器：
+      - TRITASK 模式: 支持单输出二分类与三输出 [logits(1,2), subtype_logits(1,5), anomaly_map(1,1,28,28)]
+      - PATCHCORE 模式: 免训练加载 patchcore_feat.kmodel，KEY0 现场注册原型库实现任意零件无监督自学习
+      - 支持 Sensor.CHN1 零拷贝硬件直通，内存受限时自动安全回退单通道灰度路径
+    """
+
+    SUBTYPES = ("GOOD", "BENT", "COLOR", "FLIP", "SCRATCH", "CAT5")
+
+    def __init__(self, kmodel_path, pcore_path=None):
+        self.tritask_path = kmodel_path
+        self.pcore_path = pcore_path or CONFIG["patchcore_kmodel_path"]
+        self.mode = "TRITASK"
         self.ready = False
         self.enabled = False
         self.kpu = None
@@ -241,24 +342,79 @@ class KPUHybridClassifier:
         self.np = None
         self.ai2d_builder = None
         self.ai2d_roi_key = None
-        self.in_c = 1
-        self.in_h = 128
-        self.in_w = 128
+        self.in_c = 3
+        self.in_h = 224
+        self.in_w = 224
+        self.fast_chn_active = False
+        self.sensor_ref = None
+        self.pcore_bank = None
+        self.pcore_frames = 0
+        self._load_model(self.tritask_path)
+
+    def _load_model(self, path):
+        self.ready = False
         try:
             import nncase_runtime as nn
             import ulab.numpy as np
             import uos
-            uos.stat(kmodel_path)
+            uos.stat(path)
             self.nn = nn
             self.np = np
+            if self.kpu is not None:
+                self.kpu.release()
+                self.kpu = None
+                gc.collect()
+                if hasattr(nn, "shrink_memory_pool"):
+                    nn.shrink_memory_pool()
             self.kpu = nn.kpu()
-            self.kpu.load_kmodel(kmodel_path)
+            self.kpu.load_kmodel(path)
             self._parse_input_shape()
+            self.ai2d_builder = None
+            self.ai2d_roi_key = None
             self.ready = True
             self.enabled = True
+            return True
         except Exception:
             self.ready = False
             self.enabled = False
+            return False
+
+    def switch_mode(self, mode):
+        target = "PATCHCORE" if mode == "PATCHCORE" else "TRITASK"
+        if target == self.mode and self.ready:
+            return True
+        path = self.pcore_path if target == "PATCHCORE" else self.tritask_path
+        ok = self._load_model(path)
+        if ok:
+            self.mode = target
+            return True
+        # 切换失败时尽量恢复原有模式，确保不丢模型
+        if target != "TRITASK":
+            self._load_model(self.tritask_path)
+            self.mode = "TRITASK"
+        return False
+
+    def enable_fast_channel(self, sensor, enable=True):
+        if not enable:
+            self.fast_chn_active = False
+            return False
+        try:
+            if hasattr(gc, "mem_free") and gc.mem_free() < 1200000:
+                return False
+            self.sensor_ref = sensor
+            if hasattr(sensor, "set_framesize") and hasattr(sensor, "RGBP888"):
+                sensor.set_framesize(w=self.in_w, h=self.in_h, chn=CAM_CHN_ID_1)
+                sensor.set_pixformat(Sensor.RGBP888, chn=CAM_CHN_ID_1)
+                self.fast_chn_active = True
+                return True
+        except Exception:
+            self.fast_chn_active = False
+        return False
+
+    def clear_pcore(self):
+        self.pcore_bank = None
+        self.pcore_frames = 0
+        gc.collect()
 
     def _parse_input_shape(self):
         try:
@@ -267,11 +423,11 @@ class KPUHybridClassifier:
             if shape is None and isinstance(desc, dict):
                 shape = desc.get("shape")
             if shape and len(shape) == 4:
-                self.in_c = int(shape[1]) if int(shape[1]) in (1, 3) else 1
+                self.in_c = int(shape[1]) if int(shape[1]) in (1, 3) else 3
                 self.in_h = max(32, int(shape[2]))
                 self.in_w = max(32, int(shape[3]))
         except Exception:
-            self.in_c, self.in_h, self.in_w = 1, 128, 128
+            self.in_c, self.in_h, self.in_w = 3, 224, 224
 
     def _ensure_ai2d(self, rw_s, rh_s):
         key = (self.in_c, rw_s, rh_s, self.in_w, self.in_h)
@@ -327,18 +483,26 @@ class KPUHybridClassifier:
             except Exception:
                 pass
 
-    def infer(self, small_gray, roi_small, raw_img=None, roi_full=None):
-        """对 ROI 区域做一次 KPU 分类复检（3 通道模型优先提取真 RGB ROI，内存不足时回退灰度三通道）。"""
-        if not (self.ready and self.enabled) or small_gray is None:
-            return True, "GEO_ONLY", 0.0, 0.0
-
-        t0 = time.ticks_ms()
+    def _set_input_from_sources(self, small_gray, roi_small, raw_img, roi_full):
         nn = self.nn
         np = self.np
         in_tensor = None
         ai2d_tensor = None
-        out_tensor = None
+        fast_img = None
         try:
+            if self.fast_chn_active and self.sensor_ref is not None and self.in_c == 3:
+                try:
+                    fast_img = self.sensor_ref.snapshot(chn=CAM_CHN_ID_1)
+                    arr = fast_img.to_numpy_ref().reshape((1, 3, self.in_h, self.in_w))
+                    in_tensor = nn.from_numpy(arr)
+                    self.kpu.set_input_tensor(0, in_tensor)
+                    return in_tensor, None
+                except Exception:
+                    self.fast_chn_active = False
+                finally:
+                    if fast_img is not None:
+                        del fast_img
+
             in_arr = None
             src_w = 0
             src_h = 0
@@ -349,37 +513,184 @@ class KPUHybridClassifier:
                 in_tensor = nn.from_numpy(in_arr)
                 ai2d_tensor = self.ai2d_builder.run(in_tensor)
                 self.kpu.set_input_tensor(0, ai2d_tensor)
-            else:
-                rx_s, ry_s, rw_s, rh_s = roi_small
-                gray_np = small_gray.to_numpy_ref()
-                roi_np = gray_np[ry_s:ry_s + rh_s, rx_s:rx_s + rw_s]
-                if self._ensure_ai2d(rw_s, rh_s):
-                    if self.in_c == 1:
-                        in_arr = roi_np.reshape((1, 1, rh_s, rw_s))
-                    else:
-                        in_arr = np.zeros((1, 3, rh_s, rw_s), dtype=np.uint8)
-                        in_arr[0, 0] = roi_np
-                        in_arr[0, 1] = roi_np
-                        in_arr[0, 2] = roi_np
-                    in_tensor = nn.from_numpy(in_arr)
-                    ai2d_tensor = self.ai2d_builder.run(in_tensor)
-                    self.kpu.set_input_tensor(0, ai2d_tensor)
-                else:
-                    resized = self._resize_gray_fallback(roi_np, self.in_h, self.in_w)
-                    if self.in_c == 1:
-                        in_arr = resized.reshape((1, 1, self.in_h, self.in_w))
-                    else:
-                        in_arr = np.zeros((1, 3, self.in_h, self.in_w), dtype=np.uint8)
-                        in_arr[0, 0] = resized
-                        in_arr[0, 1] = resized
-                        in_arr[0, 2] = resized
-                    in_tensor = nn.from_numpy(in_arr)
-                    self.kpu.set_input_tensor(0, in_tensor)
+                return in_tensor, ai2d_tensor
 
+            rx_s, ry_s, rw_s, rh_s = roi_small
+            gray_np = small_gray.to_numpy_ref()
+            roi_np = gray_np[ry_s:ry_s + rh_s, rx_s:rx_s + rw_s]
+            if self._ensure_ai2d(rw_s, rh_s):
+                if self.in_c == 1:
+                    in_arr = roi_np.reshape((1, 1, rh_s, rw_s))
+                else:
+                    in_arr = np.zeros((1, 3, rh_s, rw_s), dtype=np.uint8)
+                    in_arr[0, 0] = roi_np
+                    in_arr[0, 1] = roi_np
+                    in_arr[0, 2] = roi_np
+                in_tensor = nn.from_numpy(in_arr)
+                ai2d_tensor = self.ai2d_builder.run(in_tensor)
+                self.kpu.set_input_tensor(0, ai2d_tensor)
+                return in_tensor, ai2d_tensor
+
+            resized = self._resize_gray_fallback(roi_np, self.in_h, self.in_w)
+            if self.in_c == 1:
+                in_arr = resized.reshape((1, 1, self.in_h, self.in_w))
+            else:
+                in_arr = np.zeros((1, 3, self.in_h, self.in_w), dtype=np.uint8)
+                in_arr[0, 0] = resized
+                in_arr[0, 1] = resized
+                in_arr[0, 2] = resized
+            in_tensor = nn.from_numpy(in_arr)
+            self.kpu.set_input_tensor(0, in_tensor)
+            return in_tensor, None
+        except Exception:
+            if ai2d_tensor is not None:
+                ai2d_tensor.release()
+            if in_tensor is not None:
+                in_tensor.release()
+            raise
+
+    def _extract_heat_boxes(self, grid_2d, roi_full, thresh, gh, gw):
+        if roi_full is None:
+            return [], 0.0
+        rx, ry, rw, rh = roi_full
+        cell_w = max(4, rw // gw)
+        cell_h = max(4, rh // gh)
+        visited = {}
+        boxes = []
+        max_score = 0.0
+        for r in range(gh):
+            for c in range(gw):
+                v = float(grid_2d[r, c])
+                if v > max_score:
+                    max_score = v
+        for r in range(gh):
+            for c in range(gw):
+                if (r, c) in visited or float(grid_2d[r, c]) < thresh:
+                    continue
+                stack = [(r, c)]
+                visited[(r, c)] = True
+                r0 = r1 = r
+                c0 = c1 = c
+                while stack:
+                    cr, cc = stack.pop()
+                    if cr < r0:
+                        r0 = cr
+                    if cr > r1:
+                        r1 = cr
+                    if cc < c0:
+                        c0 = cc
+                    if cc > c1:
+                        c1 = cc
+                    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        nr, nc = cr + dr, cc + dc
+                        if 0 <= nr < gh and 0 <= nc < gw and (nr, nc) not in visited:
+                            if float(grid_2d[nr, nc]) >= thresh:
+                                visited[(nr, nc)] = True
+                                stack.append((nr, nc))
+                bx = rx + c0 * cell_w
+                by = ry + r0 * cell_h
+                bw = max(12, (c1 - c0 + 1) * cell_w)
+                bh = max(12, (r1 - r0 + 1) * cell_h)
+                boxes.append((bx, by, bw, bh))
+                if len(boxes) >= 4:
+                    return boxes, max_score
+        return boxes, max_score
+
+    def _norm_patch_vecs(self, feat_3d):
+        np = self.np
+        c, h, w = feat_3d.shape
+        vecs = feat_3d.reshape((c, h * w)).transpose()  # (H*W, C)
+        norms = np.sqrt(np.sum(vecs * vecs, axis=1)).reshape((h * w, 1)) + 1e-6
+        return vecs / norms, h, w
+
+    def register_pcore_sample(self, small_gray, roi_small, raw_img=None, roi_full=None):
+        if not self.ready or self.mode != "PATCHCORE" or small_gray is None:
+            return False
+        np = self.np
+        in_tensor = None
+        ai2d_tensor = None
+        out_tensor = None
+        try:
+            in_tensor, ai2d_tensor = self._set_input_from_sources(small_gray, roi_small, raw_img, roi_full)
             self.kpu.run()
             out_tensor = self.kpu.get_output_tensor(0)
-            logits = out_tensor.to_numpy().flatten()
+            f3 = out_tensor.to_numpy()[0]
+            vecs, _, _ = self._norm_patch_vecs(f3)
+            # 每张图下采样保留约 48 个空间原型，最多 5 帧合计 <= 240 个 (< 31 KB)
+            stride = max(1, vecs.shape[0] // 48)
+            sub_vecs = vecs[::stride]
+            if self.pcore_bank is None:
+                self.pcore_bank = sub_vecs
+            else:
+                self.pcore_bank = np.concatenate((self.pcore_bank, sub_vecs), axis=0)
+            if self.pcore_bank.shape[0] > CONFIG["pcore_max_protos"]:
+                s2 = max(1, self.pcore_bank.shape[0] // CONFIG["pcore_max_protos"])
+                self.pcore_bank = self.pcore_bank[::s2][:CONFIG["pcore_max_protos"]]
+            self.pcore_frames += 1
+            return True
+        except Exception:
+            return False
+        finally:
+            try:
+                if out_tensor is not None:
+                    out_tensor.release()
+                if ai2d_tensor is not None:
+                    ai2d_tensor.release()
+                if in_tensor is not None:
+                    in_tensor.release()
+            except Exception:
+                pass
+            gc.collect()
 
+    def infer(self, small_gray, roi_small, raw_img=None, roi_full=None):
+        """执行端侧 KPU 推理（兼容旧单路、新三合一与 PatchCore-Lite 无监督模式）。"""
+        empty = {
+            "ai_ok": True, "ai_label": "GEO_ONLY", "ai_subtype": "NONE",
+            "ai_conf": 0.0, "anomaly_score": 0.0, "ai_ms": 0.0,
+            "ai_mode": self.mode, "heat_boxes": [],
+        }
+        if not (self.ready and self.enabled) or small_gray is None:
+            return empty
+
+        t0 = time.ticks_ms()
+        np = self.np
+        in_tensor = None
+        ai2d_tensor = None
+        out0 = out1 = out2 = None
+        try:
+            in_tensor, ai2d_tensor = self._set_input_from_sources(small_gray, roi_small, raw_img, roi_full)
+            self.kpu.run()
+
+            if self.mode == "PATCHCORE":
+                out0 = self.kpu.get_output_tensor(0)
+                if self.pcore_bank is None:
+                    return {
+                        "ai_ok": True, "ai_label": "PCORE_WAIT", "ai_subtype": "NO_BANK",
+                        "ai_conf": 0.0, "anomaly_score": 0.0,
+                        "ai_ms": float(time.ticks_diff(time.ticks_ms(), t0)),
+                        "ai_mode": "PATCHCORE", "heat_boxes": [],
+                    }
+                f3 = out0.to_numpy()[0]
+                vecs, gh, gw = self._norm_patch_vecs(f3)
+                sim = np.dot(vecs, self.pcore_bank.transpose())
+                dists = 1.0 - np.max(sim, axis=1)
+                sorted_d = np.sort(dists)
+                top_score = float(np.mean(sorted_d[-5:])) if sorted_d.size >= 5 else float(np.max(dists))
+                heat_boxes, _ = self._extract_heat_boxes(dists.reshape((gh, gw)), roi_full, CONFIG["pcore_thresh"], gh, gw)
+                ai_ok = top_score < CONFIG["pcore_thresh"]
+                return {
+                    "ai_ok": ai_ok,
+                    "ai_label": "PCORE_OK" if ai_ok else "PCORE_NG",
+                    "ai_subtype": "NORMAL" if ai_ok else "ANOMALY",
+                    "ai_conf": min(0.99, max(0.5, 1.0 - top_score if ai_ok else min(1.0, top_score * 1.5))),
+                    "anomaly_score": top_score,
+                    "ai_ms": float(time.ticks_diff(time.ticks_ms(), t0)),
+                    "ai_mode": "PATCHCORE",
+                    "heat_boxes": heat_boxes,
+                }
+
+            out0 = self.kpu.get_output_tensor(0)
+            logits = out0.to_numpy().flatten()
             if len(logits) >= 2:
                 m = float(max(logits[0], logits[1]))
                 e0 = math.exp(float(logits[0]) - m)
@@ -394,30 +705,53 @@ class KPUHybridClassifier:
             ai_ok = ng_prob < CONFIG["ai_ng_thresh"]
             ai_label = "AI_PASS" if ai_ok else "AI_NG"
             ai_conf = (1.0 - ng_prob) if ai_ok else ng_prob
-            ai_ms = float(time.ticks_diff(time.ticks_ms(), t0))
-            return ai_ok, ai_label, ai_conf, ai_ms
+            ai_subtype = "GOOD" if ai_ok else "NG"
+            anomaly_score = ng_prob
+            heat_boxes = []
+
+            n_out = self.kpu.outputs_size() if hasattr(self.kpu, "outputs_size") else 1
+            if n_out >= 3:
+                out1 = self.kpu.get_output_tensor(1)
+                sub_logits = out1.to_numpy().flatten()
+                best_i = 0
+                best_v = -1e9
+                for idx in range(len(sub_logits)):
+                    if float(sub_logits[idx]) > best_v:
+                        best_v = float(sub_logits[idx])
+                        best_i = idx
+                ai_subtype = self.SUBTYPES[best_i] if best_i < len(self.SUBTYPES) else "SUB_{}".format(best_i)
+
+                out2 = self.kpu.get_output_tensor(2)
+                raw_map = out2.to_numpy()
+                mh, mw = raw_map.shape[-2], raw_map.shape[-1]
+                raw_2d = raw_map.reshape((mh, mw))
+                prob_2d = 1.0 / (1.0 + np.exp(-np.clip(raw_2d, -12.0, 12.0)))
+                heat_boxes, max_map_v = self._extract_heat_boxes(prob_2d, roi_full, CONFIG["ai_map_thresh"], mh, mw)
+                anomaly_score = max_map_v
+
+            return {
+                "ai_ok": ai_ok, "ai_label": ai_label, "ai_subtype": ai_subtype,
+                "ai_conf": ai_conf, "anomaly_score": anomaly_score,
+                "ai_ms": float(time.ticks_diff(time.ticks_ms(), t0)),
+                "ai_mode": "TRITASK" if n_out >= 3 else "BINARY",
+                "heat_boxes": heat_boxes,
+            }
         except Exception:
-            return True, "AI_SKIP", 0.0, 0.0
+            empty["ai_label"] = "AI_SKIP"
+            return empty
         finally:
-            try:
-                if out_tensor is not None:
-                    out_tensor.release()
-            except Exception:
-                pass
-            try:
-                if ai2d_tensor is not None:
-                    ai2d_tensor.release()
-            except Exception:
-                pass
-            try:
-                if in_tensor is not None:
-                    in_tensor.release()
-            except Exception:
-                pass
+            for t in (out2, out1, out0, ai2d_tensor, in_tensor):
+                try:
+                    if t is not None:
+                        t.release()
+                except Exception:
+                    pass
             gc.collect()
 
     def release(self):
         try:
+            self.fast_chn_active = False
+            self.pcore_bank = None
             self.ai2d_builder = None
             if self.kpu is not None:
                 self.kpu.release()
@@ -758,8 +1092,15 @@ def _draw_metric_bar(img, x, y, w, h, ratio_diff, max_tol):
 def overlay_results(
     disp_img, feats, tpl_meta, is_ok, reason,
     cycle_ms, throughput, light_comp, last_code, ok_cnt, ng_cnt, io_err,
-    align_enabled=True, ai_label="GEO_ONLY", ai_conf=0.0
+    align_enabled=True, ai_res=None
 ):
+    if ai_res is None:
+        ai_res = {}
+    ai_label = str(ai_res.get("ai_label", "GEO_ONLY"))
+    ai_subtype = str(ai_res.get("ai_subtype", "NONE"))
+    ai_conf = float(ai_res.get("ai_conf", 0.0))
+    ai_boxes = ai_res.get("heat_boxes", [])
+
     rx, ry, rw, rh = CONFIG["roi"]
     _draw_corner_roi(disp_img, rx, ry, rw, rh, (0, 225, 255) if light_comp else (180, 190, 205))
 
@@ -772,6 +1113,11 @@ def overlay_results(
         disp_img.draw_rectangle(dx, dy, dw, dh, color=(255, 45, 45), thickness=3)
         disp_img.draw_rectangle(dx, max(48, dy - 22), 88, 20, color=(210, 30, 30), fill=True)
         disp_img.draw_string_advanced(dx + 4, max(49, dy - 21), 16, "缺料/缺陷", color=(255, 255, 255))
+
+    for (hx, hy, hw, hh) in ai_boxes:
+        disp_img.draw_rectangle(hx, hy, hw, hh, color=(255, 130, 25), thickness=2)
+        disp_img.draw_rectangle(hx, max(48, hy - 18), 84, 17, color=(234, 88, 12), fill=True)
+        disp_img.draw_string_advanced(hx + 3, max(49, hy - 17), 14, "AI:{}".format(ai_subtype), color=(255, 255, 255))
 
     for line_tuple in feats["seg_lines"]:
         disp_img.draw_line(line_tuple, color=(0, 255, 175), thickness=2)
@@ -823,8 +1169,10 @@ def overlay_results(
     total = ok_cnt + ng_cnt
     yield_rate = (ok_cnt * 100.0 / total) if total > 0 else 100.0
     disp_img.draw_string_advanced(px + 10, 340, 15, "OK:{} NG:{} {:.0f}%".format(ok_cnt, ng_cnt, yield_rate), color=(255, 225, 100))
-    ai_str = "KPU:{}".format(ai_label if ai_conf <= 0 else "{} {:.0f}%".format(ai_label, ai_conf * 100.0))
-    disp_img.draw_string_advanced(px + 10, 366, 15, ai_str, color=(120, 235, 160) if ai_label == "AI_PASS" else (180, 195, 220))
+    ai_str = "KPU:{}".format(
+        ai_label if ai_conf <= 0 else "{}({}) {:.0f}%".format(ai_label, ai_subtype, ai_conf * 100.0)
+    )
+    disp_img.draw_string_advanced(px + 10, 366, 14, ai_str, color=(120, 235, 160) if ai_label in ("AI_PASS", "PCORE_OK") else (180, 195, 220))
     code_line = "回传: {}".format(last_code)
     disp_img.draw_string_advanced(px + 10, 392, 15, code_line, color=(120, 230, 255))
 
@@ -844,7 +1192,8 @@ def overlay_results(
 def main():
     sensor, key0, key1, key2, led_r, led_b, beep = init_hardware()
     archive = HostStreamArchive(start_seq=1)
-    ai_engine = KPUHybridClassifier(CONFIG["kmodel_path"])
+    ai_engine = KPUHybridClassifier(CONFIG["kmodel_path"], CONFIG["patchcore_kmodel_path"])
+    plc = PLCTrigger()
     tpl_slots = {"A": (None, None), "B": (None, None), "C": (None, None)}
     active_slot = "A"
     tpl_small = None
@@ -858,7 +1207,12 @@ def main():
     part_armed = True
     stable_part_frames = 0
     frame_idx = 0
-    ai_cache = (True, "GEO_ONLY", 0.0, 0.0)
+    preview_interval_ms = CONFIG["preview_interval_ms"]
+    ai_cache = {
+        "ai_ok": True, "ai_label": "GEO_ONLY", "ai_subtype": "NONE",
+        "ai_conf": 0.0, "anomaly_score": 0.0, "ai_ms": 0.0,
+        "ai_mode": ai_engine.mode, "heat_boxes": [],
+    }
     last_code = "NONE"
     last_ng_save_ms = 0
     last_preview_ms = 0
@@ -889,6 +1243,7 @@ def main():
     def on_timer(t):
         heartbeat_flag[0] = not heartbeat_flag[0]
         led_b.value(1 if heartbeat_flag[0] else 0)
+        plc.heartbeat(heartbeat_flag[0])
 
     tim = Timer(-1)
     tim.init(period=1000, mode=Timer.PERIODIC, callback=on_timer)
@@ -913,6 +1268,11 @@ def main():
                 if key0.value() == 0:
                     time.sleep_ms(30)
                 if (key0.value() == 0 or remote_cmd == "CMD:K0") and feats["has_part"]:
+                    if ai_engine.mode == "PATCHCORE" and ai_engine.ready:
+                        div = CONFIG["pool_div"]
+                        roi_s = (roi[0] // div, roi[1] // div, roi[2] // div, roi[3] // div)
+                        if ai_engine.register_pcore_sample(small_gray, roi_s, raw_img=raw_img, roi_full=roi):
+                            print("PatchCore 现场自学习注册样本帧数:", ai_engine.pcore_frames)
                     tpl_meta = {
                         "area": feats["area"],
                         "perim": feats["perim"],
@@ -944,7 +1304,11 @@ def main():
                     roi_small = (roi[0] // div, roi[1] // div, roi[2] // div, roi[3] // div)
                     ai_cache = ai_engine.infer(small_gray, roi_small, raw_img=raw_img, roi_full=roi)
             elif not ai_engine.enabled:
-                ai_cache = (True, "GEO_ONLY", 0.0, 0.0)
+                ai_cache = {
+                    "ai_ok": True, "ai_label": "GEO_ONLY", "ai_subtype": "NONE",
+                    "ai_conf": 0.0, "anomaly_score": 0.0, "ai_ms": 0.0,
+                    "ai_mode": ai_engine.mode, "heat_boxes": [],
+                }
 
             overlay_canny_from_small(raw_img, small_gray)
 
@@ -987,6 +1351,42 @@ def main():
             elif remote_cmd == "CMD:ALIGN_OFF":
                 align_enabled = False
                 print("位姿配准: 关闭")
+            elif remote_cmd == "CMD:PCORE_ON":
+                ok_sw = ai_engine.switch_mode("PATCHCORE")
+                print("PatchCore 无监督自学习模式:", "已加载" if ok_sw else "未检测到 patchcore_feat.kmodel，保留三合一")
+            elif remote_cmd == "CMD:PCORE_OFF":
+                ai_engine.switch_mode("TRITASK")
+                print("AI 引擎切换回 TRITASK 模式")
+            elif remote_cmd == "CMD:PCORE_REG":
+                if ai_engine.mode != "PATCHCORE":
+                    ai_engine.switch_mode("PATCHCORE")
+                div = CONFIG["pool_div"]
+                roi_s = (roi[0] // div, roi[1] // div, roi[2] // div, roi[3] // div)
+                ok_reg = ai_engine.register_pcore_sample(small_gray, roi_s, raw_img=raw_img, roi_full=roi)
+                print("PatchCore 注册正常帧:", ai_engine.pcore_frames if ok_reg else "失败")
+            elif remote_cmd == "CMD:PCORE_CLEAR":
+                ai_engine.clear_pcore()
+                print("PatchCore 原型库已清空")
+            elif remote_cmd == "CMD:FAST_ON":
+                ok_fast = ai_engine.enable_fast_channel(sensor, True)
+                print("Sensor 硬件双通道直通:", "开启" if ok_fast else "硬件不支持或内存受限，保持安全模式")
+            elif remote_cmd == "CMD:FAST_OFF":
+                ai_engine.enable_fast_channel(sensor, False)
+                print("Sensor 硬件双通道直通: 关闭")
+            elif remote_cmd == "CMD:FPS_HIGH":
+                preview_interval_ms = CONFIG["preview_fast_interval_ms"]
+                print("高速投屏模式: 180ms")
+            elif remote_cmd == "CMD:FPS_NORM":
+                preview_interval_ms = CONFIG["preview_interval_ms"]
+                print("标准投屏模式: 650ms")
+            elif remote_cmd == "CMD:PLC_ON":
+                plc.enabled = plc.ready
+                print("PLC GPIO 剔除联动:", "开启" if plc.enabled else "引脚未就绪")
+            elif remote_cmd == "CMD:PLC_OFF":
+                plc.enabled = False
+                print("PLC GPIO 剔除联动: 关闭")
+            elif remote_cmd == "CMD:PLC_TEST":
+                print("PLC 剔除测试脉冲:", "触发" if plc.test_pulse() else "未就绪")
             elif remote_cmd.startswith("CMD:TOL:"):
                 try:
                     parts = remote_cmd[8:].split(",")
@@ -1019,11 +1419,20 @@ def main():
                     print("已切换模板槽位:", active_slot)
 
             is_ok, reason = evaluate_quality(feats, tpl_meta)
-            ai_ok, ai_label, ai_conf, ai_ms = ai_cache
+            ai_ok = bool(ai_cache.get("ai_ok", True))
+            ai_label = str(ai_cache.get("ai_label", "GEO_ONLY"))
+            ai_subtype = str(ai_cache.get("ai_subtype", "NONE"))
+            ai_conf = float(ai_cache.get("ai_conf", 0.0))
+            anomaly_score = float(ai_cache.get("anomaly_score", 0.0))
+            ai_ms = float(ai_cache.get("ai_ms", 0.0))
+            ai_mode = str(ai_cache.get("ai_mode", ai_engine.mode))
+            ai_heat_boxes = ai_cache.get("heat_boxes", [])
+
             if is_ok and ai_engine.enabled and ai_engine.ready and not ai_ok:
                 is_ok = False
-                reason = ai_label
+                reason = "{}:{}".format(ai_label, ai_subtype) if ai_subtype not in ("NONE", "GOOD", "NORMAL") else ai_label
             led_r.value(0 if is_ok else 1)
+            plc.update()
 
             # 非阻塞蜂鸣器定时关闭
             if beep is not None and beep_off_ms > 0 and time.ticks_diff(time.ticks_ms(), beep_off_ms) >= 0:
@@ -1040,7 +1449,7 @@ def main():
                 "circularity": feats["circularity"],
                 "aspect": feats["aspect"],
                 "seg_cnt": feats["seg_cnt"],
-                "defect_cnt": len(feats["defect_rects"]),
+                "defect_cnt": len(feats["defect_rects"]) + len(ai_heat_boxes),
                 "cycle_ms": cycle_ms,
                 "pose_dx": feats.get("pose_dx", 0),
                 "pose_dy": feats.get("pose_dy", 0),
@@ -1048,12 +1457,16 @@ def main():
                 "ai_label": ai_label,
                 "ai_conf": ai_conf,
                 "ai_ms": ai_ms,
+                "ai_subtype": ai_subtype,
+                "anomaly_score": anomaly_score,
+                "ai_mode": ai_mode,
+                "ai_heat_boxes": ai_heat_boxes,
             }
 
             overlay_results(
                 raw_img, feats, tpl_meta, is_ok, reason,
                 cycle_ms, throughput, light_comp, last_code, ok_cnt, ng_cnt, "",
-                align_enabled, ai_label, ai_conf
+                align_enabled, ai_cache
             )
 
             now_ms = time.ticks_ms()
@@ -1080,6 +1493,7 @@ def main():
             elif auto_count_mode and part_armed and feats["has_part"] and stable_part_frames >= 3:
                 # F2-3 全自动换件计件：放件稳定 3 帧后自动编号归档一次（OK/NG 均记录），拿走后复位
                 last_code = archive.send_record_to_host(raw_img, feats_record, reason)
+                plc.trigger(is_ok)
                 if is_ok:
                     ok_cnt += 1
                 else:
@@ -1092,6 +1506,7 @@ def main():
             elif (not is_ok) and reason != "NO_PART" and (not auto_count_mode):
                 if (reason != last_reason_saved) or (time.ticks_diff(now_ms, last_ng_save_ms) >= CONFIG["ng_save_cooldown_ms"]):
                     last_code = archive.send_record_to_host(raw_img, feats_record, reason)
+                    plc.trigger(False)
                     ng_cnt += 1
                     last_ng_save_ms = now_ms
                     last_reason_saved = reason
@@ -1102,7 +1517,7 @@ def main():
                 last_reason_saved = ""
 
             # 定期发送 160x120 轻量投屏缩略图供网页端实时观看
-            if time.ticks_diff(now_ms, last_preview_ms) >= CONFIG["preview_interval_ms"]:
+            if time.ticks_diff(now_ms, last_preview_ms) >= preview_interval_ms:
                 archive.send_preview_to_host(raw_img)
                 last_preview_ms = now_ms
 
@@ -1126,6 +1541,10 @@ def main():
             pass
         try:
             ai_engine.release()
+        except Exception:
+            pass
+        try:
+            plc.release()
         except Exception:
             pass
         if isinstance(sensor, Sensor):

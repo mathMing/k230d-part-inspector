@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-MVTec AD (metal_nut) 开源工业缺陷检测数据集下载脚本
---------------------------------------------------
-优先从 HuggingFace 公开镜像 `MSherbinii/mvtec-ad-metal-nut` 下载，
-若主源不可达则自动回退 `bhanu6969/mvtec-ad`，并在 `dataset_samples/mvtec_metal_nut/`
-导出 16 张精选样本与 `labels.csv` 供网页端离线测试与基准验证。
+MVTec AD 多品类工业缺陷检测数据集与像素级 ground_truth 掩码下载脚本
+---------------------------------------------------------------------
+- 单品类 metal_nut: 优先使用 HuggingFace `MSherbinii/mvtec-ad-metal-nut`（自动回退 `bhanu6969/mvtec-ad`）
+- 多品类 / all6 (`metal_nut,bottle,cable,capsule,pill,screw`): 使用 `bhanu6969/mvtec-ad`
+- 默认同步下载 `ground_truth/` 像素级掩码（可通过 `--no-masks` 关闭），并在 `dataset_samples/mvtec_metal_nut/`
+  保持 16 张精选演示样本与 `labels.csv`。
 """
 
 import argparse
@@ -28,9 +29,10 @@ except ImportError:
     requests = None
     HTTPAdapter = None
 
-PRIMARY_REPO = "MSherbinii/mvtec-ad-metal-nut"
-FALLBACK_REPO = "bhanu6969/mvtec-ad"
-USER_AGENT = "K230D-MVTec-Downloader/1.0"
+PRIMARY_METAL_NUT_REPO = "MSherbinii/mvtec-ad-metal-nut"
+MULTI_CAT_REPO = "bhanu6969/mvtec-ad"
+ALL6_CATEGORIES = ["metal_nut", "bottle", "cable", "capsule", "pill", "screw"]
+USER_AGENT = "K230D-MVTec-Downloader/2.0"
 _THREAD_LOCAL = threading.local()
 
 
@@ -42,7 +44,7 @@ def _get_session():
         sess = requests.Session()
         sess.headers.update({"User-Agent": USER_AGENT})
         if HTTPAdapter is not None:
-            adapter = HTTPAdapter(pool_connections=16, pool_maxsize=16)
+            adapter = HTTPAdapter(pool_connections=32, pool_maxsize=32)
             sess.mount("https://", adapter)
             sess.mount("http://", adapter)
         _THREAD_LOCAL.session = sess
@@ -55,22 +57,34 @@ def fetch_json(url: str, timeout: int = 30) -> dict:
         return json.loads(resp.read().decode("utf-8"))
 
 
-def list_metal_nut_files(with_masks: bool = False):
-    """查询 HuggingFace API，返回 (repo_id, [(rfilename, rel_path), ...])。"""
+def parse_categories(raw: str) -> list[str]:
+    text = (raw or "metal_nut").strip()
+    if text.lower() == "all6":
+        return list(ALL6_CATEGORIES)
+    cats = [c.strip() for c in text.split(",") if c.strip()]
+    return cats or ["metal_nut"]
+
+
+def list_category_files(cat: str, with_masks: bool = True) -> tuple[str, list[tuple[str, str]]]:
+    """查询 HuggingFace API，返回 (repo_id, [(rfilename, rel_path_under_cat), ...])。"""
+    repos = (PRIMARY_METAL_NUT_REPO, MULTI_CAT_REPO) if cat == "metal_nut" else (MULTI_CAT_REPO,)
     last_err = None
-    for repo in (PRIMARY_REPO, FALLBACK_REPO):
+    for repo in repos:
         api_url = f"https://huggingface.co/api/datasets/{repo}"
         try:
             meta = fetch_json(api_url)
             siblings = meta.get("siblings") or []
             targets = []
+            prefix = f"{cat}/"
             for item in siblings:
                 rfn = item.get("rfilename", "")
                 if not rfn.lower().endswith(".png"):
                     continue
-                if rfn.startswith("metal_nut/"):
-                    rel = rfn[len("metal_nut/"):]
-                elif rfn.startswith("train/") or rfn.startswith("test/") or rfn.startswith("ground_truth/"):
+                if rfn.startswith(prefix):
+                    rel = rfn[len(prefix):]
+                elif repo == PRIMARY_METAL_NUT_REPO and (
+                    rfn.startswith("train/") or rfn.startswith("test/") or rfn.startswith("ground_truth/")
+                ):
                     rel = rfn
                 else:
                     continue
@@ -81,12 +95,12 @@ def list_metal_nut_files(with_masks: bool = False):
                 return repo, sorted(targets, key=lambda x: x[1])
         except Exception as exc:
             last_err = exc
-            print(f"[警告] 查询镜像 {repo} 失败: {exc}", file=sys.stderr)
-    raise RuntimeError(f"无法获取 MVTec AD (metal_nut) 文件列表: {last_err}")
+            print(f"[警告] 查询镜像 {repo} ({cat}) 失败: {exc}", file=sys.stderr)
+    raise RuntimeError(f"无法获取 MVTec AD ({cat}) 文件列表: {last_err}")
 
 
 def download_one(repo: str, rfilename: str, dst: Path, retries: int = 3) -> tuple[str, str]:
-    if dst.exists() and dst.stat().st_size > 128:
+    if dst.exists() and dst.stat().st_size > 64:
         return "skipped", str(dst)
 
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -109,7 +123,7 @@ def download_one(repo: str, rfilename: str, dst: Path, retries: int = 3) -> tupl
                 req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
                 with urllib.request.urlopen(req, timeout=60) as resp, tmp.open("wb") as out:
                     shutil.copyfileobj(resp, out, length=65536)
-            if tmp.stat().st_size < 128:
+            if tmp.stat().st_size < 64:
                 raise IOError(f"文件体积异常 ({tmp.stat().st_size} B)")
             tmp.replace(dst)
             return "downloaded", str(dst)
@@ -126,7 +140,7 @@ def download_one(repo: str, rfilename: str, dst: Path, retries: int = 3) -> tupl
 
 
 def export_curated_samples(dataset_root: Path, sample_dir: Path) -> list[dict]:
-    """抽取 16 张精选测试样本 (4 OK + 4 类缺陷各 3 张) 到 dataset_samples/mvtec_metal_nut/。"""
+    """抽取 16 张精选 metal_nut 测试样本 (4 OK + 4 类缺陷各 3 张) 到 dataset_samples/mvtec_metal_nut/。"""
     sample_dir.mkdir(parents=True, exist_ok=True)
     for old_png in sample_dir.glob("*.png"):
         old_png.unlink()
@@ -159,43 +173,50 @@ def export_curated_samples(dataset_root: Path, sample_dir: Path) -> list[dict]:
     return rows
 
 
-def summarize_dataset(dataset_root: Path) -> dict:
-    counts = {
-        "train_good": len(list((dataset_root / "train" / "good").glob("*.png"))),
-        "test_good": len(list((dataset_root / "test" / "good").glob("*.png"))),
-        "test_bent": len(list((dataset_root / "test" / "bent").glob("*.png"))),
-        "test_color": len(list((dataset_root / "test" / "color").glob("*.png"))),
-        "test_flip": len(list((dataset_root / "test" / "flip").glob("*.png"))),
-        "test_scratch": len(list((dataset_root / "test" / "scratch").glob("*.png"))),
-    }
-    counts["total"] = sum(counts.values())
-    return counts
+def summarize_category(cat_dir: Path) -> dict:
+    train_cnt = len(list((cat_dir / "train").rglob("*.png"))) if (cat_dir / "train").exists() else 0
+    test_cnt = len(list((cat_dir / "test").rglob("*.png"))) if (cat_dir / "test").exists() else 0
+    mask_cnt = len(list((cat_dir / "ground_truth").rglob("*.png"))) if (cat_dir / "ground_truth").exists() else 0
+    return {"train": train_cnt, "test": test_cnt, "masks": mask_cnt, "images": train_cnt + test_cnt}
 
 
 def main():
     project_root = Path(__file__).resolve().parent.parent
-    parser = argparse.ArgumentParser(description="下载 MVTec AD metal_nut 开源工业缺陷检测数据集")
-    parser.add_argument("--out-dir", type=Path, default=project_root / "datasets" / "mvtec_ad" / "metal_nut")
+    parser = argparse.ArgumentParser(description="下载 MVTec AD 多品类工业缺陷检测数据集与像素掩码")
+    parser.add_argument("--categories", type=str, default="metal_nut", help="品类列表 (如 metal_nut,bottle,screw 或 all6)")
+    parser.add_argument("--root-dir", type=Path, default=project_root / "datasets" / "mvtec_ad")
+    parser.add_argument("--out-dir", type=Path, default=None, help="单品类兼容输出目录")
     parser.add_argument("--sample-dir", type=Path, default=project_root / "dataset_samples" / "mvtec_metal_nut")
-    parser.add_argument("--workers", type=int, default=8)
-    parser.add_argument("--with-masks", action="store_true", help="同时下载 ground_truth 像素掩码")
+    parser.add_argument("--workers", type=int, default=16)
+    parser.add_argument("--with-masks", dest="with_masks", action="store_true", default=True)
+    parser.add_argument("--no-masks", dest="with_masks", action="store_false")
     args = parser.parse_args()
 
-    repo, targets = list_metal_nut_files(with_masks=args.with_masks)
-    print(f"数据源: HuggingFace `{repo}` | 待同步文件数: {len(targets)}")
+    categories = parse_categories(args.categories)
+    all_jobs = []
+    cat_repos = {}
+    for cat in categories:
+        repo, targets = list_category_files(cat, with_masks=args.with_masks)
+        cat_repos[cat] = repo
+        cat_dir = args.out_dir if (args.out_dir is not None and len(categories) == 1) else (args.root_dir / cat)
+        for rfn, rel in targets:
+            all_jobs.append((repo, rfn, cat_dir / rel, f"{cat}/{rel}"))
+
+    print(
+        f"待同步品类: {categories} | 总文件数: {len(all_jobs)} | "
+        f"含掩码: {'是' if args.with_masks else '否'} | 数据源: {cat_repos}",
+        flush=True,
+    )
 
     downloaded = 0
     skipped = 0
     errors = []
     with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
-        futs = {
-            pool.submit(download_one, repo, rfn, args.out_dir / rel): rel
-            for rfn, rel in targets
-        }
+        futs = {pool.submit(download_one, repo, rfn, dst): tag for repo, rfn, dst, tag in all_jobs}
         total = len(futs)
         done_cnt = 0
         for fut in as_completed(futs):
-            rel = futs[fut]
+            tag = futs[fut]
             done_cnt += 1
             try:
                 status, _ = fut.result()
@@ -203,25 +224,30 @@ def main():
                     downloaded += 1
                 else:
                     skipped += 1
-                if done_cnt % 50 == 0 or done_cnt == total:
-                    print(f"[{done_cnt:03d}/{total:03d}] 新下载 {downloaded}, 已跳过 {skipped}", flush=True)
+                if done_cnt % 100 == 0 or done_cnt == total:
+                    print(f"[{done_cnt:04d}/{total:04d}] 新下载 {downloaded}, 已跳过 {skipped}", flush=True)
             except Exception as exc:
-                errors.append((rel, str(exc)))
+                errors.append((tag, str(exc)))
 
     if errors:
-        for rel, msg in errors[:10]:
-            print(f"[错误] {rel}: {msg}", file=sys.stderr)
+        for tag, msg in errors[:10]:
+            print(f"[错误] {tag}: {msg}", file=sys.stderr)
         raise RuntimeError(f"共有 {len(errors)} 个文件下载失败")
 
-    counts = summarize_dataset(args.out_dir)
-    curated = export_curated_samples(args.out_dir, args.sample_dir)
-    print(
-        f"MVTec AD metal_nut 就绪: train/good={counts['train_good']}, "
-        f"test/good={counts['test_good']}, bent={counts['test_bent']}, "
-        f"color={counts['test_color']}, flip={counts['test_flip']}, "
-        f"scratch={counts['test_scratch']} (总计 {counts['total']} 张)"
-    )
-    print(f"已导出 {len(curated)} 张 Web 测试样本至: {args.sample_dir}")
+    tot_imgs = 0
+    tot_masks = 0
+    for cat in categories:
+        cat_dir = args.out_dir if (args.out_dir is not None and len(categories) == 1) else (args.root_dir / cat)
+        s = summarize_category(cat_dir)
+        tot_imgs += s["images"]
+        tot_masks += s["masks"]
+        print(f"  - {cat:10s}: train={s['train']}, test={s['test']}, masks={s['masks']}", flush=True)
+    print(f"MVTec AD 同步完成: 图像总计 {tot_imgs} 张, 像素级掩码 {tot_masks} 张", flush=True)
+
+    if "metal_nut" in categories and args.sample_dir is not None:
+        mn_dir = args.out_dir if (args.out_dir is not None and len(categories) == 1) else (args.root_dir / "metal_nut")
+        curated = export_curated_samples(mn_dir, args.sample_dir)
+        print(f"已刷新 {len(curated)} 张 Web 测试样本至: {args.sample_dir}", flush=True)
 
 
 if __name__ == "__main__":

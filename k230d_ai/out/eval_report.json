@@ -1,61 +1,38 @@
 {
-  "dataset": "MVTec AD · metal_nut",
-  "arch": "MobileNetV2MultiScale",
+  "dataset": "MVTec AD · metal_nut (含 93 张像素掩码)",
+  "arch": "MobileNetV2TriTask",
   "input_shape": [
     1,
     3,
     224,
     224
   ],
-  "param_count": 544327,
-  "device": "Tesla T4",
+  "outputs": [
+    "logits [1,2]",
+    "subtype_logits [1,5]",
+    "anomaly_map [1,1,28,28]"
+  ],
+  "param_count": 556336,
+  "device": "NVIDIA L4",
   "epochs": 60,
   "train_pool_size": 299,
-  "synth_count": 72,
   "val_size": 36,
-  "data_stats": {
-    "train_good": 220,
-    "test_bent": {
-      "total": 25,
-      "train": 17,
-      "val": 8
-    },
-    "test_color": {
-      "total": 22,
-      "train": 15,
-      "val": 7
-    },
-    "test_flip": {
-      "total": 23,
-      "train": 16,
-      "val": 7
-    },
-    "test_good": {
-      "total": 22,
-      "train": 15,
-      "val": 7
-    },
-    "test_scratch": {
-      "total": 23,
-      "train": 16,
-      "val": 7
-    }
-  },
-  "fp32_metrics": {
-    "threshold": 0.5,
+  "teacher_arch": "ResNet50TriTaskTeacher",
+  "teacher_metrics": {
     "total": 36,
-    "accuracy": 97.22,
-    "balanced_accuracy": 98.28,
-    "specificity": 100.0,
+    "accuracy": 100.0,
+    "balanced_accuracy": 100.0,
     "precision": 100.0,
-    "recall": 96.55,
-    "f1": 98.25,
-    "macro_f1": 95.79,
-    "min_subtype_acc": 85.71,
-    "tp": 28,
+    "recall": 100.0,
+    "f1": 100.0,
+    "macro_f1": 100.0,
+    "aux_accuracy": 100.0,
+    "pixel_auroc": 0.997,
+    "ng_mask_iou": 0.6182,
+    "tp": 29,
     "tn": 7,
     "fp": 0,
-    "fn": 1,
+    "fn": 0,
     "per_subtype": {
       "bent": {
         "total": 8,
@@ -79,15 +56,58 @@
       },
       "scratch": {
         "total": 7,
-        "correct": 6,
-        "accuracy": 85.71
+        "correct": 7,
+        "accuracy": 100.0
+      }
+    }
+  },
+  "fp32_metrics": {
+    "total": 36,
+    "accuracy": 100.0,
+    "balanced_accuracy": 100.0,
+    "precision": 100.0,
+    "recall": 100.0,
+    "f1": 100.0,
+    "macro_f1": 100.0,
+    "aux_accuracy": 100.0,
+    "pixel_auroc": 0.9977,
+    "ng_mask_iou": 0.6235,
+    "tp": 29,
+    "tn": 7,
+    "fp": 0,
+    "fn": 0,
+    "per_subtype": {
+      "bent": {
+        "total": 8,
+        "correct": 8,
+        "accuracy": 100.0
+      },
+      "color": {
+        "total": 7,
+        "correct": 7,
+        "accuracy": 100.0
+      },
+      "flip": {
+        "total": 7,
+        "correct": 7,
+        "accuracy": 100.0
+      },
+      "good": {
+        "total": 7,
+        "correct": 7,
+        "accuracy": 100.0
+      },
+      "scratch": {
+        "total": 7,
+        "correct": 7,
+        "accuracy": 100.0
       }
     }
   },
   "kmodel": {
     "file": "part_cls.kmodel",
     "versioned_file": "part_cls_nncase2.9.0.kmodel",
-    "size_kb": 759.52,
+    "size_kb": 776.13,
     "input_shape": [
       1,
       3,
@@ -97,25 +117,24 @@
     "nncase_version": "2.9.0",
     "target": "k230",
     "quant_type": "int8_ptq",
-    "calib_samples": 32,
-    "built_at": "2026-12-08 16:53:01",
-    "mean_cosine_sim": 0.9985,
-    "min_cosine_sim": 0.9897,
+    "built_at": "2026-12-08 18:59:34",
+    "mean_cosine_sim": 0.9992,
+    "min_cosine_sim": 0.9935,
     "int8_metrics": {
-      "threshold": 0.5,
       "total": 36,
-      "accuracy": 97.22,
-      "balanced_accuracy": 98.28,
-      "specificity": 100.0,
+      "accuracy": 100.0,
+      "balanced_accuracy": 100.0,
       "precision": 100.0,
-      "recall": 96.55,
-      "f1": 98.25,
-      "macro_f1": 95.79,
-      "min_subtype_acc": 85.71,
-      "tp": 28,
+      "recall": 100.0,
+      "f1": 100.0,
+      "macro_f1": 100.0,
+      "aux_accuracy": 100.0,
+      "pixel_auroc": 0.9988,
+      "ng_mask_iou": 0.7388,
+      "tp": 29,
       "tn": 7,
       "fp": 0,
-      "fn": 1,
+      "fn": 0,
       "per_subtype": {
         "bent": {
           "total": 8,
@@ -139,51 +158,313 @@
         },
         "scratch": {
           "total": 7,
-          "correct": 6,
-          "accuracy": 85.71
+          "correct": 7,
+          "accuracy": 100.0
         }
+      },
+      "mean_cosine_sim": 0.9992,
+      "min_cosine_sim": 0.9935,
+      "aux_cosine_sim": 0.9921,
+      "map_cosine_sim": 0.9954
+    }
+  },
+  "suite": {
+    "tritask_int8": {
+      "file": "part_cls_tritask.kmodel",
+      "size_kb": 776.13,
+      "metrics": {
+        "total": 36,
+        "accuracy": 100.0,
+        "balanced_accuracy": 100.0,
+        "precision": 100.0,
+        "recall": 100.0,
+        "f1": 100.0,
+        "macro_f1": 100.0,
+        "aux_accuracy": 100.0,
+        "pixel_auroc": 0.9988,
+        "ng_mask_iou": 0.7388,
+        "tp": 29,
+        "tn": 7,
+        "fp": 0,
+        "fn": 0,
+        "per_subtype": {
+          "bent": {
+            "total": 8,
+            "correct": 8,
+            "accuracy": 100.0
+          },
+          "color": {
+            "total": 7,
+            "correct": 7,
+            "accuracy": 100.0
+          },
+          "flip": {
+            "total": 7,
+            "correct": 7,
+            "accuracy": 100.0
+          },
+          "good": {
+            "total": 7,
+            "correct": 7,
+            "accuracy": 100.0
+          },
+          "scratch": {
+            "total": 7,
+            "correct": 7,
+            "accuracy": 100.0
+          }
+        },
+        "mean_cosine_sim": 0.9992,
+        "min_cosine_sim": 0.9935,
+        "aux_cosine_sim": 0.9921,
+        "map_cosine_sim": 0.9954
       }
     },
-    "int8_metrics_at_065": {
-      "threshold": 0.65,
-      "total": 36,
-      "accuracy": 97.22,
-      "balanced_accuracy": 98.28,
-      "specificity": 100.0,
-      "precision": 100.0,
-      "recall": 96.55,
-      "f1": 98.25,
-      "macro_f1": 95.79,
-      "min_subtype_acc": 85.71,
-      "tp": 28,
-      "tn": 7,
-      "fp": 0,
-      "fn": 1,
-      "per_subtype": {
-        "bent": {
-          "total": 8,
-          "correct": 8,
-          "accuracy": 100.0
+    "tritask_mix16": {
+      "file": "part_cls_tritask_mix16.kmodel",
+      "size_kb": 867.86,
+      "metrics": {
+        "total": 36,
+        "accuracy": 100.0,
+        "balanced_accuracy": 100.0,
+        "precision": 100.0,
+        "recall": 100.0,
+        "f1": 100.0,
+        "macro_f1": 100.0,
+        "aux_accuracy": 100.0,
+        "pixel_auroc": 0.9988,
+        "ng_mask_iou": 0.7368,
+        "tp": 29,
+        "tn": 7,
+        "fp": 0,
+        "fn": 0,
+        "per_subtype": {
+          "bent": {
+            "total": 8,
+            "correct": 8,
+            "accuracy": 100.0
+          },
+          "color": {
+            "total": 7,
+            "correct": 7,
+            "accuracy": 100.0
+          },
+          "flip": {
+            "total": 7,
+            "correct": 7,
+            "accuracy": 100.0
+          },
+          "good": {
+            "total": 7,
+            "correct": 7,
+            "accuracy": 100.0
+          },
+          "scratch": {
+            "total": 7,
+            "correct": 7,
+            "accuracy": 100.0
+          }
         },
-        "color": {
-          "total": 7,
-          "correct": 7,
-          "accuracy": 100.0
+        "mean_cosine_sim": 0.9994,
+        "min_cosine_sim": 0.9944,
+        "aux_cosine_sim": 0.995,
+        "map_cosine_sim": 0.9961
+      }
+    },
+    "multicat": {
+      "file": "part_multicat.kmodel",
+      "size_kb": 776.41,
+      "categories": [
+        "metal_nut",
+        "bottle",
+        "cable",
+        "capsule",
+        "pill",
+        "screw"
+      ],
+      "train_real_size": 2021,
+      "fp32_val_size": 245,
+      "fp32_metrics": {
+        "total": 245,
+        "accuracy": 95.1,
+        "balanced_accuracy": 95.59,
+        "precision": 98.89,
+        "recall": 94.68,
+        "f1": 96.74,
+        "macro_f1": 93.45,
+        "aux_accuracy": 100.0,
+        "pixel_auroc": 0.9886,
+        "ng_mask_iou": 0.3956,
+        "tp": 178,
+        "tn": 55,
+        "fp": 2,
+        "fn": 10,
+        "per_subtype": {
+          "bottle": {
+            "total": 25,
+            "correct": 24,
+            "accuracy": 96.0
+          },
+          "cable": {
+            "total": 45,
+            "correct": 44,
+            "accuracy": 97.78
+          },
+          "capsule": {
+            "total": 40,
+            "correct": 35,
+            "accuracy": 87.5
+          },
+          "metal_nut": {
+            "total": 36,
+            "correct": 35,
+            "accuracy": 97.22
+          },
+          "pill": {
+            "total": 51,
+            "correct": 47,
+            "accuracy": 92.16
+          },
+          "screw": {
+            "total": 48,
+            "correct": 48,
+            "accuracy": 100.0
+          }
+        }
+      },
+      "cat_stats": {
+        "metal_nut": {
+          "train": 299,
+          "val": 36,
+          "masks": 93
         },
-        "flip": {
-          "total": 7,
-          "correct": 7,
-          "accuracy": 100.0
+        "bottle": {
+          "train": 267,
+          "val": 25,
+          "masks": 63
         },
-        "good": {
-          "total": 7,
-          "correct": 7,
-          "accuracy": 100.0
+        "cable": {
+          "train": 329,
+          "val": 45,
+          "masks": 92
         },
-        "scratch": {
-          "total": 7,
-          "correct": 6,
-          "accuracy": 85.71
+        "capsule": {
+          "train": 311,
+          "val": 40,
+          "masks": 109
+        },
+        "pill": {
+          "train": 383,
+          "val": 51,
+          "masks": 141
+        },
+        "screw": {
+          "train": 432,
+          "val": 48,
+          "masks": 119
+        }
+      },
+      "int8_metrics": {
+        "total": 109,
+        "accuracy": 95.41,
+        "balanced_accuracy": 97.02,
+        "precision": 100.0,
+        "recall": 94.05,
+        "f1": 96.93,
+        "macro_f1": 93.92,
+        "aux_accuracy": 100.0,
+        "pixel_auroc": 0.9965,
+        "ng_mask_iou": 0.5524,
+        "tp": 79,
+        "tn": 25,
+        "fp": 0,
+        "fn": 5,
+        "per_subtype": {
+          "bottle": {
+            "total": 25,
+            "correct": 25,
+            "accuracy": 100.0
+          },
+          "metal_nut": {
+            "total": 36,
+            "correct": 35,
+            "accuracy": 97.22
+          },
+          "screw": {
+            "total": 48,
+            "correct": 44,
+            "accuracy": 91.67
+          }
+        },
+        "mean_cosine_sim": 0.9444,
+        "min_cosine_sim": -0.2831,
+        "aux_cosine_sim": 0.975,
+        "map_cosine_sim": 0.9957
+      }
+    },
+    "patchcore": {
+      "file": "patchcore_feat.kmodel",
+      "size_kb": 761.83,
+      "param_count": 546624,
+      "out_dim": 32,
+      "fp32_eval": {
+        "metal_nut": {
+          "category": "metal_nut",
+          "bank_images": 16,
+          "bank_protos": 256,
+          "bank_ram_kb": 32.0,
+          "test_total": 115,
+          "image_auroc": 0.8959,
+          "pixel_auroc": 0.8199
+        },
+        "bottle": {
+          "category": "bottle",
+          "bank_images": 16,
+          "bank_protos": 256,
+          "bank_ram_kb": 32.0,
+          "test_total": 83,
+          "image_auroc": 0.9984,
+          "pixel_auroc": 0.9669
+        },
+        "screw": {
+          "category": "screw",
+          "bank_images": 16,
+          "bank_protos": 256,
+          "bank_ram_kb": 32.0,
+          "test_total": 160,
+          "image_auroc": 0.4841,
+          "pixel_auroc": 0.7234
+        }
+      },
+      "int8_eval": {
+        "mean_cosine_sim": 0.9001,
+        "avg_image_auroc": 0.7756,
+        "avg_pixel_auroc": 0.8621,
+        "per_category": {
+          "metal_nut": {
+            "bank_images": 16,
+            "bank_protos": 256,
+            "bank_ram_kb": 32.0,
+            "test_total": 115,
+            "image_auroc": 0.89,
+            "pixel_auroc": 0.8304
+          },
+          "bottle": {
+            "bank_images": 16,
+            "bank_protos": 256,
+            "bank_ram_kb": 32.0,
+            "test_total": 83,
+            "image_auroc": 0.9913,
+            "pixel_auroc": 0.9665
+          },
+          "screw": {
+            "bank_images": 16,
+            "bank_protos": 256,
+            "bank_ram_kb": 32.0,
+            "test_total": 160,
+            "image_auroc": 0.4454,
+            "pixel_auroc": 0.7894
+          }
         }
       }
     }

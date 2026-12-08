@@ -1,0 +1,223 @@
+{
+  "device": "NVIDIA L4",
+  "tritask": {
+    "arch": "MobileNetV2TriTask",
+    "dataset": "MVTec AD · metal_nut (含 93 张像素掩码)",
+    "param_count": 556336,
+    "teacher_arch": "ResNet50TriTaskTeacher",
+    "teacher_metrics": {
+      "total": 36,
+      "accuracy": 100.0,
+      "balanced_accuracy": 100.0,
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1": 100.0,
+      "macro_f1": 100.0,
+      "aux_accuracy": 100.0,
+      "pixel_auroc": 0.997,
+      "ng_mask_iou": 0.6182,
+      "tp": 29,
+      "tn": 7,
+      "fp": 0,
+      "fn": 0,
+      "per_subtype": {
+        "bent": {
+          "total": 8,
+          "correct": 8,
+          "accuracy": 100.0
+        },
+        "color": {
+          "total": 7,
+          "correct": 7,
+          "accuracy": 100.0
+        },
+        "flip": {
+          "total": 7,
+          "correct": 7,
+          "accuracy": 100.0
+        },
+        "good": {
+          "total": 7,
+          "correct": 7,
+          "accuracy": 100.0
+        },
+        "scratch": {
+          "total": 7,
+          "correct": 7,
+          "accuracy": 100.0
+        }
+      }
+    },
+    "fp32_metrics": {
+      "total": 36,
+      "accuracy": 100.0,
+      "balanced_accuracy": 100.0,
+      "precision": 100.0,
+      "recall": 100.0,
+      "f1": 100.0,
+      "macro_f1": 100.0,
+      "aux_accuracy": 100.0,
+      "pixel_auroc": 0.9977,
+      "ng_mask_iou": 0.6235,
+      "tp": 29,
+      "tn": 7,
+      "fp": 0,
+      "fn": 0,
+      "per_subtype": {
+        "bent": {
+          "total": 8,
+          "correct": 8,
+          "accuracy": 100.0
+        },
+        "color": {
+          "total": 7,
+          "correct": 7,
+          "accuracy": 100.0
+        },
+        "flip": {
+          "total": 7,
+          "correct": 7,
+          "accuracy": 100.0
+        },
+        "good": {
+          "total": 7,
+          "correct": 7,
+          "accuracy": 100.0
+        },
+        "scratch": {
+          "total": 7,
+          "correct": 7,
+          "accuracy": 100.0
+        }
+      }
+    }
+  },
+  "multicat": {
+    "arch": "MobileNetV2TriTask (6-Category)",
+    "categories": [
+      "metal_nut",
+      "bottle",
+      "cable",
+      "capsule",
+      "pill",
+      "screw"
+    ],
+    "cat_stats": {
+      "metal_nut": {
+        "train": 299,
+        "val": 36,
+        "masks": 93
+      },
+      "bottle": {
+        "train": 267,
+        "val": 25,
+        "masks": 63
+      },
+      "cable": {
+        "train": 329,
+        "val": 45,
+        "masks": 92
+      },
+      "capsule": {
+        "train": 311,
+        "val": 40,
+        "masks": 109
+      },
+      "pill": {
+        "train": 383,
+        "val": 51,
+        "masks": 141
+      },
+      "screw": {
+        "train": 432,
+        "val": 48,
+        "masks": 119
+      }
+    },
+    "train_real_size": 2021,
+    "val_size": 245,
+    "param_count": 556593,
+    "fp32_metrics": {
+      "total": 245,
+      "accuracy": 95.1,
+      "balanced_accuracy": 95.59,
+      "precision": 98.89,
+      "recall": 94.68,
+      "f1": 96.74,
+      "macro_f1": 93.45,
+      "aux_accuracy": 100.0,
+      "pixel_auroc": 0.9886,
+      "ng_mask_iou": 0.3956,
+      "tp": 178,
+      "tn": 55,
+      "fp": 2,
+      "fn": 10,
+      "per_subtype": {
+        "bottle": {
+          "total": 25,
+          "correct": 24,
+          "accuracy": 96.0
+        },
+        "cable": {
+          "total": 45,
+          "correct": 44,
+          "accuracy": 97.78
+        },
+        "capsule": {
+          "total": 40,
+          "correct": 35,
+          "accuracy": 87.5
+        },
+        "metal_nut": {
+          "total": 36,
+          "correct": 35,
+          "accuracy": 97.22
+        },
+        "pill": {
+          "total": 51,
+          "correct": 47,
+          "accuracy": 92.16
+        },
+        "screw": {
+          "total": 48,
+          "correct": 48,
+          "accuracy": 100.0
+        }
+      }
+    }
+  },
+  "patchcore": {
+    "arch": "PatchCoreLiteExtractor",
+    "param_count": 546624,
+    "out_dim": 32,
+    "fp32_eval": {
+      "metal_nut": {
+        "category": "metal_nut",
+        "bank_images": 16,
+        "bank_protos": 256,
+        "bank_ram_kb": 32.0,
+        "test_total": 115,
+        "image_auroc": 0.8959,
+        "pixel_auroc": 0.8199
+      },
+      "bottle": {
+        "category": "bottle",
+        "bank_images": 16,
+        "bank_protos": 256,
+        "bank_ram_kb": 32.0,
+        "test_total": 83,
+        "image_auroc": 0.9984,
+        "pixel_auroc": 0.9669
+      },
+      "screw": {
+        "category": "screw",
+        "bank_images": 16,
+        "bank_protos": 256,
+        "bank_ram_kb": 32.0,
+        "test_total": 160,
+        "image_auroc": 0.4841,
+        "pixel_auroc": 0.7234
+      }
+    }
+  }
+}

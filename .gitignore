@@ -22,7 +22,12 @@ Thumbs.db
 datasets/
 k230d_ai/out/calib_npy/
 k230d_ai/out/val_npy/
+k230d_ai/out/calib_*_npy/
+k230d_ai/out/val_*_npy/
+k230d_ai/out/patchcore_npy/
+k230d_ai/out/*_manifest.json
 k230d_ai/out/val_manifest.json
+k230d_ai/out/sim_heatmaps/
 gmodel_dump_dir/
 tmp/
 

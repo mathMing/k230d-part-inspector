@@ -209,6 +209,27 @@
             KPU: {{ aiEnabled ? "开" : "关" }}
           </n-button>
         </div>
+        <div class="pro-subhead">
+          <span>硬件压榨 · 进阶遥控</span>
+          <span class="mono muted">{{ pcoreMode ? "PatchCore" : "TriTask" }}</span>
+        </div>
+        <div class="remote-grid">
+          <n-button size="tiny" :type="pcoreMode ? 'warning' : 'default'" @click="togglePcore">
+            模式: {{ pcoreMode ? "PatchCore" : "三合一" }}
+          </n-button>
+          <n-button size="tiny" @click="sendRemote('CMD:PCORE_REG')">注册原型 (KEY0)</n-button>
+          <n-button size="tiny" @click="sendRemote('CMD:PCORE_CLEAR')">清空原型库</n-button>
+          <n-button size="tiny" :type="highFps ? 'primary' : 'default'" @click="toggleHighFps">
+            高速投屏: {{ highFps ? "180ms" : "450ms" }}
+          </n-button>
+          <n-button size="tiny" :type="fastCh ? 'primary' : 'default'" @click="toggleFastCh">
+            双通道 RGBP888: {{ fastCh ? "开" : "关" }}
+          </n-button>
+          <n-button size="tiny" :type="plcEnabled ? 'primary' : 'default'" @click="togglePlc">
+            PLC 剔除: {{ plcEnabled ? "开" : "关" }}
+          </n-button>
+          <n-button size="tiny" class="span-2" @click="sendRemote('CMD:PLC_TEST')">PLC 脉冲测试 (IO42/43)</n-button>
+        </div>
       </div>
 
       <div class="insp-section" style="border-bottom:none">
@@ -312,6 +333,10 @@ let dragCur = null;
 const autoCount = ref(false);
 const beepEnabled = ref(true);
 const aiEnabled = ref(false);
+const pcoreMode = ref(false);
+const highFps = ref(false);
+const fastCh = ref(false);
+const plcEnabled = ref(false);
 const syncingBoard = ref(false);
 const previewState = reactive({ running: false, image_data_url: "" });
 
@@ -337,7 +362,9 @@ const latestAiTag = computed(() => {
   const top = props.records[0];
   if (!top || !top.ai_label || top.ai_label === "GEO_ONLY") return "";
   const pct = top.ai_conf > 0 ? ` ${(top.ai_conf * 100).toFixed(0)}%` : "";
-  return `${top.ai_label}${pct}`;
+  const sub = top.ai_subtype && top.ai_subtype !== "good" ? ` · ${top.ai_subtype}` : "";
+  const anom = top.anomaly_score > 0 ? ` (异常:${Number(top.anomaly_score).toFixed(2)})` : "";
+  return `${top.ai_label}${sub}${pct}${anom}`;
 });
 
 const lightText = computed(() =>
@@ -642,6 +669,10 @@ async function sendRemote(cmd, silent = false) {
 async function toggleAutoCount() { const n = !autoCount.value; if (await sendRemote(n ? "CMD:AUTO_ON" : "CMD:AUTO_OFF")) autoCount.value = n; }
 async function toggleBeep() { const n = !beepEnabled.value; if (await sendRemote(n ? "CMD:BEEP_ON" : "CMD:BEEP_OFF")) beepEnabled.value = n; }
 async function toggleAi() { const n = !aiEnabled.value; if (await sendRemote(n ? "CMD:AI_ON" : "CMD:AI_OFF")) aiEnabled.value = n; }
+async function togglePcore() { const n = !pcoreMode.value; if (await sendRemote(n ? "CMD:PCORE_ON" : "CMD:PCORE_OFF")) pcoreMode.value = n; }
+async function toggleHighFps() { const n = !highFps.value; if (await sendRemote(n ? "CMD:FPS_HIGH" : "CMD:FPS_NORM")) highFps.value = n; }
+async function toggleFastCh() { const n = !fastCh.value; if (await sendRemote(n ? "CMD:FAST_ON" : "CMD:FAST_OFF")) fastCh.value = n; }
+async function togglePlc() { const n = !plcEnabled.value; if (await sendRemote(n ? "CMD:PLC_ON" : "CMD:PLC_OFF")) plcEnabled.value = n; }
 
 function emitTolPatch() {
   emit("update:tol", {
@@ -987,6 +1018,8 @@ onUnmounted(() => {
 .mirror-box img { width: 100%; display: block; border-radius: 2px; }
 .ai-chip { font-size: 11px; padding: 1px 6px; border-radius: 2px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-weight: 600; }
 .remote-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.remote-grid .span-2 { grid-column: span 2; }
+.pro-subhead { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 600; color: #475569; margin: 8px 0 4px; padding-top: 6px; border-top: 1px dashed #d5dfee; }
 .tol-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
 .tol-lbl { font-size: 11.5px; color: #475569; }
 .muted { color: #64748b; }

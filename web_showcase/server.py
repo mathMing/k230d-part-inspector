@@ -35,7 +35,8 @@ CSV_HEADERS = [
     "seq_id", "part_code", "timestamp", "status", "reason",
     "area", "perim", "circularity", "aspect", "seg_cnt",
     "defects", "cycle_ms", "image_file", "source",
-    "pose_dx", "pose_dy", "pose_deg", "ai_label", "ai_conf"
+    "pose_dx", "pose_dy", "pose_deg", "ai_label", "ai_conf",
+    "ai_subtype", "anomaly_score", "ai_mode"
 ]
 
 ARCHIVE_LOCK = threading.Lock()
@@ -119,6 +120,25 @@ def ensure_storage():
             writer = csv.writer(f)
             writer.writerow(CSV_HEADERS)
         seed_initial_demo_data()
+        return
+
+    with ARCHIVE_LOCK:
+        with open(CSV_PATH, "r", newline="", encoding="utf-8") as f:
+            rows = list(csv.reader(f))
+        if not rows or rows[0] == CSV_HEADERS:
+            return
+        with open(CSV_PATH, "r", newline="", encoding="utf-8") as f:
+            old_records = list(csv.DictReader(f))
+        with open(CSV_PATH, "w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow(CSV_HEADERS)
+            for row in old_records:
+                merged_row = {h: row.get(h, "") for h in CSV_HEADERS}
+                if not merged_row["anomaly_score"]:
+                    merged_row["anomaly_score"] = "0.0"
+                if not merged_row["ai_mode"]:
+                    merged_row["ai_mode"] = "tritask"
+                writer.writerow([merged_row[h] for h in CSV_HEADERS])
 
 
 def _make_svg_snapshot(part_code, status, reason, defect_box=None, seg_cnt=6):
@@ -190,7 +210,7 @@ def seed_initial_demo_data():
             svg_content = _make_svg_snapshot(code, st, rsn, dbox, segs)
             with open(os.path.join(IMAGES_DIR, img_name), "w", encoding="utf-8") as imgf:
                 imgf.write(svg_content)
-            writer.writerow([sid, code, ts, st, rsn, area, perim, circ, asp, segs, defs, cyc, img_name, "demo", 0, 0, 0.0, "GEO_ONLY", 0.0])
+            writer.writerow([sid, code, ts, st, rsn, area, perim, circ, asp, segs, defs, cyc, img_name, "demo", 0, 0, 0.0, "GEO_ONLY", 0.0, "", 0.0, "tritask"])
 
 
 def read_records():
@@ -225,6 +245,9 @@ def read_records():
                         "pose_deg": float(row.get("pose_deg") or 0.0),
                         "ai_label": row.get("ai_label") or "GEO_ONLY",
                         "ai_conf": float(row.get("ai_conf") or 0.0),
+                        "ai_subtype": row.get("ai_subtype") or "",
+                        "anomaly_score": float(row.get("anomaly_score") or 0.0),
+                        "ai_mode": row.get("ai_mode") or "tritask",
                     })
                 except ValueError:
                     continue
@@ -283,6 +306,9 @@ def append_archive_record(payload):
             "pose_deg": round(float(payload.get("pose_deg", 0.0) or 0.0), 1),
             "ai_label": str(payload.get("ai_label", "GEO_ONLY") or "GEO_ONLY")[:24],
             "ai_conf": round(float(payload.get("ai_conf", 0.0) or 0.0), 3),
+            "ai_subtype": str(payload.get("ai_subtype", "") or "")[:16],
+            "anomaly_score": round(float(payload.get("anomaly_score", 0.0) or 0.0), 4),
+            "ai_mode": str(payload.get("ai_mode", "tritask") or "tritask")[:16],
         }
 
         with open(CSV_PATH, "a", newline="", encoding="utf-8") as f:
@@ -483,7 +509,7 @@ class BoardStreamReceiver:
             except Exception as e:
                 return {"ok": False, "message": f"下发指令失败: {e}"}
 
-    def start(self, port="COM9"):
+    def start(self, port="COM9", baudrate=921600):
         with self.lock:
             if self.running:
                 return {"ok": True, "message": "实时接收已在运行中", "running": True}
@@ -495,8 +521,9 @@ class BoardStreamReceiver:
             if not os.path.exists(BOARD_CODE_PATH):
                 return {"ok": False, "message": f"找不到板端源码: {BOARD_CODE_PATH}"}
 
+            used_baud = int(baudrate or 921600)
             try:
-                ser = serial.Serial(port, 115200, timeout=0.4, write_timeout=2.0)
+                ser = serial.Serial(port, used_baud, timeout=0.4, write_timeout=2.0)
             except Exception as e:
                 err = str(e)
                 if "PermissionError" in err or "拒绝访问" in err or "Access" in err:
@@ -504,7 +531,14 @@ class BoardStreamReceiver:
                         "ok": False,
                         "message": f"{port} 正被 CanMV IDE 占用，请先在 CanMV IDE 左下角点击「断开连接」，再点击此处实时接收。"
                     }
-                return {"ok": False, "message": f"无法打开 {port}: {err}"}
+                if used_baud != 115200:
+                    try:
+                        used_baud = 115200
+                        ser = serial.Serial(port, used_baud, timeout=0.4, write_timeout=2.0)
+                    except Exception as e2:
+                        return {"ok": False, "message": f"无法打开 {port}: {e2}"}
+                else:
+                    return {"ok": False, "message": f"无法打开 {port}: {err}"}
 
             # 读取本机当前最大流水号，确保板端回传编号无缝递增无重
             next_seq = 1
@@ -540,7 +574,7 @@ class BoardStreamReceiver:
             self.running = True
             self.rx_count = 0
             self.error = ""
-            self.last_msg = f"已在 {port} 启动，等待按键或异常件回传..."
+            self.last_msg = f"已在 {port} ({used_baud} bps) 启动，等待按键或异常件回传..."
             self.thread = threading.Thread(target=self._reader_loop, daemon=True)
             self.thread.start()
             return {"ok": True, "message": f"已连接 {port} 并启动板端质检，所有图像将直接存回本机！", "running": True}
@@ -602,6 +636,9 @@ class BoardStreamReceiver:
                 "pose_deg": meta.get("pose_deg", 0.0),
                 "ai_label": meta.get("ai_label", "GEO_ONLY"),
                 "ai_conf": meta.get("ai_conf", 0.0),
+                "ai_subtype": meta.get("ai_subtype", ""),
+                "anomaly_score": meta.get("anomaly_score", 0.0),
+                "ai_mode": meta.get("ai_mode", "tritask"),
             })
             with self.lock:
                 self.rx_count += 1
@@ -764,12 +801,20 @@ class ShowcaseHandler(SimpleHTTPRequestHandler):
                     report = None
             kmodel_exists = os.path.exists(KMODEL_PATH)
             kmodel_size_kb = round(os.path.getsize(KMODEL_PATH) / 1024.0, 2) if kmodel_exists else 0.0
+            kmodel_dir = os.path.dirname(KMODEL_PATH)
+            kmodels = []
+            if os.path.isdir(kmodel_dir):
+                for fn in sorted(os.listdir(kmodel_dir)):
+                    if fn.endswith(".kmodel"):
+                        fp = os.path.join(kmodel_dir, fn)
+                        kmodels.append({"file": fn, "size_kb": round(os.path.getsize(fp) / 1024.0, 2)})
             return self._send_json({
                 "ok": True,
                 "available": bool(report),
                 "kmodel_exists": kmodel_exists,
                 "kmodel_size_kb": kmodel_size_kb,
                 "kmodel_path": KMODEL_PATH,
+                "kmodels": kmodels,
                 "report": report,
             })
 
