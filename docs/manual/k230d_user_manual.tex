@@ -1,0 +1,655 @@
+% !TEX program = xelatex
+\documentclass[11pt,a4paper,fontset=windows]{ctexart}
+
+\usepackage[top=2.4cm,bottom=2.4cm,left=2.2cm,right=2.2cm,headheight=23pt]{geometry}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{titletoc}
+\usepackage{fancyvrb}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc,shapes.geometric}
+\usepackage[colorlinks=true,linkcolor=brandBlue,urlcolor=brandBlue,citecolor=brandBlue,bookmarksnumbered=true]{hyperref}
+
+% ==============================================================================
+% 字体与蓝白工业色彩体系
+% ==============================================================================
+\setCJKmonofont[Scale=0.88]{Microsoft YaHei}
+\setmonofont[Scale=0.84]{Consolas}
+
+\definecolor{brandBlue}{HTML}{1D4ED8}
+\definecolor{brandDark}{HTML}{0F172A}
+\definecolor{brandSlate}{HTML}{475569}
+\definecolor{brandMuted}{HTML}{64748B}
+\definecolor{panelBg}{HTML}{F4F7FC}
+\definecolor{panelBorder}{HTML}{D5DFEE}
+\definecolor{okGreen}{HTML}{16A34A}
+\definecolor{okBg}{HTML}{F0FDF4}
+\definecolor{warnAmber}{HTML}{D97706}
+\definecolor{warnBg}{HTML}{FFFBEB}
+\definecolor{termBg}{HTML}{0F172A}
+\definecolor{termHead}{HTML}{1E293B}
+\definecolor{termText}{HTML}{E2E8F0}
+
+\graphicspath{{figures/}}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.35em}
+\linespread{1.28}
+
+% ==============================================================================
+% 页眉页脚与章节标题样式
+% ==============================================================================
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{brandSlate}正点原子 DNK230D 零件几何特征与 AI 综合质检仪使用手册}
+\fancyhead[R]{\small\color{brandBlue}\nouppercase{\leftmark}}
+\fancyfoot[C]{\small\color{brandMuted}第 \thepage\ 页}
+\renewcommand{\headrulewidth}{0.6pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{panelBorder}\leaders\hrule height \headrulewidth\hfill}}
+
+\titleformat{\section}
+  {\Large\bfseries\color{brandDark}}
+  {\colorbox{brandBlue}{\textcolor{white}{\makebox[1.4em][c]{\thesection}}}}
+  {0.6em}
+  {}
+  [\vspace{2pt}{\color{brandBlue}\hrule height 1.0pt}]
+
+\titleformat{\subsection}
+  {\large\bfseries\color{brandBlue}}
+  {\thesubsection}
+  {0.6em}
+  {}
+
+\titleformat{\subsubsection}
+  {\normalsize\bfseries\color{brandDark}}
+  {\thesubsubsection}
+  {0.5em}
+  {}
+
+% ==============================================================================
+% 工程提示框与仿真终端窗口环境
+% ==============================================================================
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\newtcolorbox{infobox}[1]{
+  enhanced, breakable,
+  colback=panelBg, colframe=brandBlue,
+  coltitle=white, colbacktitle=brandBlue,
+  fonttitle=\bfseries\small,
+  title={#1},
+  boxrule=0.8pt, arc=2pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt,
+  before upper={\raggedright}
+}
+
+\newtcolorbox{warnbox}[1]{
+  enhanced, breakable,
+  colback=warnBg, colframe=warnAmber,
+  coltitle=white, colbacktitle=warnAmber,
+  fonttitle=\bfseries\small,
+  title={#1},
+  boxrule=0.8pt, arc=2pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt,
+  before upper={\raggedright}
+}
+
+\newtcolorbox{terminalbox}[1]{
+  enhanced, breakable,
+  colback=termBg, colframe=termHead,
+  coltext=termText,
+  fonttitle=\ttfamily\bfseries\footnotesize,
+  title={%
+    \tikz[baseline=-0.5ex]{
+      \fill[red!75!white] (0,0) circle (2.6pt);
+      \fill[yellow!80!black] (8pt,0) circle (2.6pt);
+      \fill[green!70!black] (16pt,0) circle (2.6pt);
+    }\hspace{6pt}#1%
+  },
+  colbacktitle=termHead, coltitle=termText,
+  boxrule=0.8pt, arc=3pt,
+  left=8pt, right=8pt, top=6pt, bottom=6pt
+}
+
+\newcommand{\code}[1]{\texttt{\small\color{brandDark}#1}}
+
+% ==============================================================================
+% 文档正文开始
+% ==============================================================================
+\begin{document}
+
+% ------------------------------------------------------------------------------
+% 封面页
+% ------------------------------------------------------------------------------
+\begin{titlepage}
+  \centering
+  \vspace*{1.2cm}
+  {\color{brandBlue}\rule{\linewidth}{2.5pt}}\par
+  \vspace{0.8cm}
+  {\small\bfseries\color{brandBlue} 嵌入式机器视觉与端侧人工智能工程实践文档}\par
+  \vspace{0.5cm}
+  {\Huge\bfseries\color{brandDark} 正点原子 DNK230D 零件几何特征\\与 AI 综合质检仪使用手册}\par
+  \vspace{0.5cm}
+  {\large\color{brandSlate} 传统几何视觉（Canny / Blob / LSD / 位姿配准）+ K230 KPU INT8 深度学习融合方案}\par
+  \vspace{0.8cm}
+  {\color{panelBorder}\rule{0.85\linewidth}{1pt}}\par
+  \vspace{1.0cm}
+
+  \begin{tcolorbox}[
+    enhanced, width=0.92\linewidth,
+    colback=panelBg, colframe=brandBlue,
+    boxrule=1pt, arc=3pt,
+    left=14pt, right=14pt, top=12pt, bottom=12pt
+  ]
+    \renewcommand{\arraystretch}{1.35}
+    \begin{tabularx}{\linewidth}{@{}>{\bfseries\color{brandDark}}l X@{}}
+      目标硬件平台 & 正点原子 DNK230D (K230D BOX, 128\,MB SIP DDR3L, GC2093 + ST7701 LCD) \\
+      端侧固件环境 & CanMV MicroPython \code{0295137e6} (\code{k230d\_canmv\_atk\_dnk230d}) \\
+      传统视觉引擎 & 全帧 $2\times2$ 均值池化 + 双峰光照补偿 + 质心主轴配准 + Canny/Blob/LSD \\
+      端侧 AI 引擎 & \code{MobileNetV2MultiScale} ($1\times3\times224\times224$, \code{544,327} 参数) \\
+      量化编译器   & \code{nncase==2.9.0} + \code{nncase-kpu==2.9.0} (INT8 PTQ, \code{759.52\,KB}) \\
+      开源数据集   & MVTec AD (\code{metal\_nut} 子集，335 张真图，70/30 零泄漏分层切分) \\
+      实测精指标   & 留出验证集 INT8 准确率 \textbf{97.22\%}、平衡准确率 \textbf{98.28\%}、余弦相似度 \textbf{0.9985} \\
+      上位机工作台 & Python HTTP + RFC 6455 WebSocket 后端 + Vue 3 / Vite 蓝白工业工作台 \\
+      开源仓库地址 & \url{https://github.com/mathMing/k230d-part-inspector} \\
+    \end{tabularx}
+  \end{tcolorbox}
+
+  \vfill
+  {\small\color{brandMuted} 文档版本：v2.1 \quad|\quad 编译日期：\today \quad|\quad 适用主板：ATK-DNK230D}\par
+  \vspace{0.5cm}
+  {\color{brandBlue}\rule{\linewidth}{2.5pt}}
+\end{titlepage}
+
+% 目录页
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+% ==============================================================================
+% 第 1 章：系统功能总览
+% ==============================================================================
+\section{系统功能总览}
+
+本系统面向正点原子 \textbf{DNK230D（K230D BOX）}嵌入式 AI 视觉开发板设计，融合了``经典可解释几何视觉测量''与``K230 KPU 轻量级卷积神经网络复检''两大技术路线，适用于金属冲压件、异形螺母及标准机械零件的在线缺陷检测、尺寸量化判废与工业流水号追溯。
+
+\subsection{硬件平台与外设资源映射}
+
+正点原子 DNK230D 采用嘉楠科技 K230D 双核 RISC-V 处理器，片内封装 128\,MB LPDDR3（SIP DDR3L）。受限于内存容量，系统在架构设计上严格避免额外开辟多路摄像头视频缓冲（VB），完整外设映射如表~\ref{tab:hw_map} 所示。
+
+\begin{table}[htbp]
+  \centering
+  \caption{正点原子 DNK230D 端侧硬件外设与引脚功能映射表}
+  \label{tab:hw_map}
+  \renewcommand{\arraystretch}{1.22}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}L{2.25cm}L{2.35cm}L{2.15cm}L{2.85cm}Y@{}}
+    \toprule
+    \textbf{模块名称} & \textbf{芯片 / 规格} & \textbf{引脚 / 接口} & \textbf{软件配置} & \textbf{系统职责} \\
+    \midrule
+    CMOS 传感器 & GC2093 MIPI CSI2 & CSI 接口 & $640\times480$ RGB565 & 实时采集零件图像，启动预热 10 帧收敛自动曝光 \\
+    LCD 显示屏  & ST7701 彩色屏    & MIPI DSI & $640\times480$ 叠加输出 & 实时绘制边缘轮廓、ROI 框、缺陷红框与检测 HUD \\
+    标定键 KEY0 & 轻触按键（上拉） & GPIO34 & \code{PULL\_UP}（低有效） & 采集或更新当前槽位标准合格件模板 \\
+    存档键 KEY1 & 轻触按键（上拉） & GPIO35 & \code{PULL\_UP}（低有效） & 手动触发抓拍当前帧并回传上位机生成流水号 \\
+    光照键 KEY2 & 轻触按键（下拉） & GPIO0  & \code{PULL\_DOWN}（高有效） & 运行时开关``F2-2 自适应光照补偿'' \\
+    指示灯 LEDR/B & 双色状态指示灯 & GPIO61 / 59 & 数字推挽输出 & 绿/蓝灯示合格，红灯示超差或缺陷判废 \\
+    报警器 BEEP & 压电蜂鸣器       & GPIO60 (PWM0) & $4000\,\text{Hz}$, 50\% 占空比 & NG 检出时触发短促声光预警（支持远程静音） \\
+    USB 串口    & Type-C USB-CDC   & 侧边调试口 & 115200\,bps 文本帧 & 实时回传预览图、留证帧及接收上位机 \code{CMD:} 指令 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{端侧核心视觉质检功能矩阵}
+
+板端主程序 \code{case2\_part\_inspector.py} 在 CanMV MicroPython 环境下以约 $6\sim7\,\text{FPS}$ 稳定运行（开启 KPU 时约每 2 帧复检一次），实现如表~\ref{tab:func_matrix} 所列的全部规定功能与扩展工程能力。
+
+\begin{table}[htbp]
+  \centering
+  \caption{端侧实时视觉质检功能矩阵}
+  \label{tab:func_matrix}
+  \renewcommand{\arraystretch}{1.22}
+  \begin{tabularx}{\linewidth}{@{}lllY@{}}
+    \toprule
+    \textbf{编号} & \textbf{功能模块} & \textbf{核心算法 / 接口} & \textbf{工程实现说明} \\
+    \midrule
+    规定 1 & 轮廓实时叠加   & \code{find\_edges(EDGE\_CANNY)} & 在 $320\times240$ 降采样灰度图上提取边缘并以亮青色叠加至 $640\times480$ 原图显示 \\
+    规定 2 & 轮廓量化判废   & \code{find\_blobs} + 面积/周长比对 & 实时计算零件像素面积与外轮廓周长，超出设定相对公差自动判 \code{NG} \\
+    规定 3 & 缺料与缺口定位 & 标准模板差分 + 形态学腐蚀 & 计算当前件与对齐模板的灰度差，腐蚀去抖后以红框标注缺陷包围盒 \\
+    规定 4 & 直线棱边完整性 & \code{find\_line\_segments} (LSD) & 统计有效直线棱边数，缺失棱边超限（默认 $\Delta \ge 3$）判 \code{EDGE\_NG} \\
+    规定 5 & 节拍显示与留证 & \code{Timer} + 串口 Base64 回传 & 显示单件耗时 (\code{ms}) 与吞吐率，并经串口免盘传回上位机存档 \\
+    F2-1   & 多维联合判废   & 面积 / 周长 / 圆度 / 长宽比 & 引入圆度 $C$ 与最小外接矩形长宽比，识别轻微压扁、歪斜或变形件 \\
+    F2-2   & 自适应光照补偿 & ROI 双峰中位数动态阈值 & 依据背景中位数与前景暗部极值动态调整二值化边界，抑制强弱光漂移 \\
+    F2-3   & 无重号流水追溯 & 递增 \code{seq\_id} + CSV/JPEG & 生成连续编号 \code{P00001} 起，联动上位机写入台账与现场截图 \\
+    扩展 1 & 位姿无关配准   & 质心平移 + 二阶矩主轴旋转 & 对存在平移或旋转的合格件先对齐再差分，配合 $0.85\times$ 门控防止误判 \\
+    扩展 2 & KPU AI 二次复检 & \code{nncase\_runtime} + \code{ai2d} & 几何初筛后调用 759.5\,KB INT8 模型复检划痕、色斑与正反翻转件 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{PC 端蓝白工业可视化工作台与遥控协议}
+
+上位机端（\code{web\_showcase/}）采用 Python 标准库多线程服务与 Vue 3 + Naive UI + ECharts 架构，提供 5 大功能页签及双向串口遥控协议：
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{检测台（\code{LiveBenchView}）}：内置基于 HTML5 Canvas 像素管线的浏览器端仿真引擎（支持标准件、偏移旋转件、缺角、断边、超差、变形 6 种预设及任意本地图片导入与计算机摄像头接入），同时右侧嵌入``K230D 投屏与遥控''面板，支持像素级灰度/RGB 拾取、物理比例尺（mm/px）标定、缺陷悬浮高亮框与中文语音异常告警。
+  \item \textbf{产线统计（\code{AnalyticsView}）}：利用 ECharts 展示实时合格率趋势、单件处理节拍折线图与缺陷原因分布环形图，支持点击异常点快速预览现场抓拍图及导出带 UTF-8 BOM 的 \code{k230d\_qc\_log.csv} 报表。
+  \item \textbf{留证画廊（\code{GalleryView}）}：按 \code{OK / NG} 状态、来源（仿真 / 真机回传）与流水号筛选历史图片档案，展示单件面积、周长、圆度、位姿偏移（$\Delta x, \Delta y, \Delta\theta$）与 AI 置信度。
+  \item \textbf{精度评测（\code{EvalView}）}：内置 20 样本异步基准评测（100\% 一致率）及自定义批量上传标注图片（按文件名含 \code{ok} / \code{ng} 解析真值）评测，实时输出混淆矩阵与单件平均耗时。
+  \item \textbf{工程（\code{SystemView}）}：集中呈现端侧视觉处理流水线、系统验收指标矩阵、本地板端源码只读浏览，以及自动同步的 \textbf{MVTec AD 端侧 KPU 模型实测档案卡片}。
+\end{itemize}
+
+网页端与 K230D 开发板之间的串口下行遥控协议如表~\ref{tab:cmd_proto} 所示。
+
+\begin{table}[htbp]
+  \centering
+  \caption{上位机至 DNK230D 串口遥控指令协议汇总}
+  \label{tab:cmd_proto}
+  \renewcommand{\arraystretch}{1.18}
+  \begin{tabularx}{\linewidth}{@{}lY@{}}
+    \toprule
+    \textbf{串口指令文本} & \textbf{板端响应动作} \\
+    \midrule
+    \code{CMD:K0} / \code{CMD:K1} / \code{CMD:K2} & 远程等效触发物理按键：K0 模板标定、K1 强制抓拍留证、K2 开关光照补偿 \\
+    \code{CMD:AI\_ON} / \code{CMD:AI\_OFF}         & 运行时开关 K230 KPU INT8 AI 复检模块 \\
+    \code{CMD:ALIGN\_ON} / \code{CMD:ALIGN\_OFF}   & 开关位姿无关配准（质心平移 + 主轴旋转对齐） \\
+    \code{CMD:AUTO\_ON} / \code{CMD:AUTO\_OFF}     & 开关自动上料稳定计数模式（零件放稳连续数帧后自动出结果并锁定防重复） \\
+    \code{CMD:BEEP\_ON} / \code{CMD:BEEP\_OFF}     & 控制板载 \code{PWM0} 蜂鸣器报警启用或静音 \\
+    \code{CMD:TOL:<area>,<perim>,<circ>,<diff>}    & 动态下发面积公差、周长公差、圆度容差与模板差分灰度阈值 \\
+    \code{CMD:ROI:<x>,<y>,<w>,<h>}                 & 动态调整核心检测区 ROI 坐标与尺寸（自动对齐至降采样偶数边界） \\
+    \code{CMD:SLOT:<A|B|C>}                        & 在 3 组独立模板槽位（A 钣金件 / B 轴类件 / C 型材件）间秒级切换 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+% ==============================================================================
+% 第 2 章：核心实现原理与系统架构
+% ==============================================================================
+\section{核心实现原理与系统架构}
+
+\subsection{端-边-上位机协同架构}
+
+为同时满足 128\,MB 内存红线与高帧率 Web 实时监控，系统在物理层采用``板端计算 + USB 串口单行文本帧 + 宿主机 RFC 6455 WebSocket 广播''的分层解耦架构，整体数据流如图~\ref{fig:sys_arch} 所示。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.42cm and 0.65cm,
+    every node/.style={font=\sffamily\footnotesize},
+    box/.style={draw=brandBlue, fill=white, rounded corners=2pt, minimum height=0.82cm, text width=3.9cm, align=center, line width=0.8pt},
+    kpubox/.style={draw=okGreen, fill=okBg, rounded corners=2pt, minimum height=0.82cm, text width=3.9cm, align=center, line width=0.9pt},
+    hostbox/.style={draw=brandSlate, fill=white, rounded corners=2pt, minimum height=0.82cm, text width=4.2cm, align=center, line width=0.8pt},
+    bridge/.style={draw=warnAmber, fill=warnBg, rounded corners=2pt, text width=2.45cm, align=center, line width=0.9pt, inner sep=5pt},
+    arr/.style={-{Stealth[length=2.2mm]}, thick, color=brandBlue},
+    biarr/.style={{Stealth[length=2.2mm]}-{Stealth[length=2.2mm]}, thick, color=warnAmber},
+    zone/.style={draw=panelBorder, fill=panelBg, rounded corners=3pt, inner sep=8pt}
+  ]
+    % Left: DNK230D Board
+    \node[box] (cam) {\textbf{1. GC2093 图像采集}\\$640\times480$ RGB565 (10 帧 AE 预热)};
+    \node[box, below=of cam] (pool) {\textbf{2. 全帧 $2\times2$ 均值池化}\\$320\times240$ 灰度 ($\approx 76\,\text{KB}$) + 双峰阈值};
+    \node[box, below=of pool] (geo) {\textbf{3. 位姿配准与几何引擎}\\质心主轴配准 $\cdot$ Canny $\cdot$ Blob $\cdot$ LSD};
+    \node[kpubox, below=of geo] (kpu) {\textbf{4. KPU INT8 AI 复检}\\RGB888 ROI $\rightarrow$ \code{ai2d} $\rightarrow$ \code{part\_cls.kmodel}};
+    \node[box, below=of kpu] (lcd) {\textbf{5. 端侧联动输出}\\ST7701 LCD HUD $\cdot$ LED $\cdot$ PWM0};
+
+    \draw[arr] (cam) -- (pool);
+    \draw[arr] (pool) -- (geo);
+    \draw[arr] (geo) -- (kpu);
+    \draw[arr] (kpu) -- (lcd);
+
+    % Middle: USB CDC
+    \node[bridge, right=0.85cm of geo] (usb) {\textbf{USB 串口桥梁}\\\code{COM9 @ 115200}\\\vspace{2pt}{\scriptsize $\rightarrow$ \code{\_\_PC\_PREVIEW\_\_}\\$\rightarrow$ \code{\_\_PC\_ARCHIVE\_\_}\\$\leftarrow$ \code{CMD:K0/AI/TOL}}};
+
+    % Right: PC Host
+    \node[hostbox, right=1.05cm of usb, yshift=1.55cm] (srv) {\textbf{server.py 后端服务}\\Serial 接收线程 + \code{/api/*} REST};
+    \node[hostbox, below=0.55cm of srv] (store) {\textbf{本机持久化留证}\\ \code{qc\_log.csv} + JPEG 原图归档};
+    \node[hostbox, below=0.55cm of store] (ws) {\textbf{RFC 6455 WebSocket Hub}\\实时推送状态与 $160\times120$ 预览帧};
+    \node[hostbox, below=0.55cm of ws] (vue) {\textbf{Vue 3 蓝白工业工作台}\\5 大功能页签 + Canvas 仿真核验};
+
+    \draw[biarr] (geo.east) -- (usb.west);
+    \draw[arr] ([yshift=8pt]usb.east) -- ++(0.45cm,0) |- (srv.west);
+    \draw[arr] ([yshift=-8pt]usb.east) -- ++(0.45cm,0) |- (ws.west);
+    \draw[arr] (srv) -- (store);
+    \draw[arr] (srv.east) to[bend left=22] (ws.east);
+    \draw[arr] (ws) -- (vue);
+    \draw[arr, dashed, color=brandSlate] (vue.west) -| (usb.south);
+
+    \begin{pgfonlayer}{background}
+      \node[zone, fit=(cam)(lcd), label={[font=\sffamily\bfseries\footnotesize, color=brandDark]above:正点原子 DNK230D 端侧 (MEM\_FREE $\approx$ 3.9\,MB)}] {};
+      \node[zone, fit=(srv)(vue), label={[font=\sffamily\bfseries\footnotesize, color=brandDark]above:PC 宿主机上位机系统 (:8090)}] {};
+    \end{pgfonlayer}
+  \end{tikzpicture}
+  \caption{正点原子 DNK230D 与上位机展示平台端-边协同系统架构}
+  \label{fig:sys_arch}
+\end{figure}
+
+\subsection{传统几何视觉与位姿配准算法实现}
+
+针对工业产线中常见的光照起伏、零件随机平移旋转、边缘破损及端侧帧缓存溢出风险，传统算法引擎由以下 5 个关键算子构成：
+
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{全帧 $2\times2$ 均值池化降采样（根除坐标偏移）}：CanMV 固件对 $640\times480$ \code{RGB565} 原图在非零 $x$ 偏移下直接调用 \code{raw\_img.copy(roi)} 会引发约 $70\,\text{px}$ 偏移。程序改为对整帧执行 \code{mean\_pooled(2, 2)}，生成坐标原点完全对齐的 $320\times240$ 灰度缓冲 \code{small\_gray}（约 $76\,\text{KB}$），再通过换算后的 \code{roi\_small} 执行所有特征运算，同时有效抑制传感器高频暗电流噪点。
+  \item \textbf{双峰自适应动态光照阈值 (F2-2)}：先对 \code{roi\_small} 统计灰度直方图，计算背景主峰中位数 $M_{\text{bg}}$ 与暗部前景分位极值 $P_{\text{dark}}$。当 $M_{\text{bg}} - P_{\text{dark}} > \text{offset}$ 时，动态设定分割阈值：
+  \begin{equation}
+    T_{\text{bin}} = \operatorname{clip}\!\left(\frac{M_{\text{bg}} + P_{\text{dark}}}{2} + \delta,\ 15,\ 235\right)
+  \end{equation}
+  在强光（$+75$ 灰度）与弱光（$-75$ 灰度）条件下均能稳定提取完整零件二值掩码，确保与标定模板面积一致。
+  \item \textbf{多维几何特征与联合判废 (F2-1)}：利用连通域分析获取前景面积 $A$ 与外轮廓周长 $P$、最小外接矩形长宽比 $R = \max(w, h)/\min(w, h)$，并由经典等周不等式计算圆度：
+  \begin{equation}
+    C = \frac{4\pi A}{P^2}
+  \end{equation}
+  分别将 $|\Delta A|/A_0$、$|\Delta P|/P_0$、$|C - C_0|$、$|R - R_0|$ 与设定公差比对，任一指标越界即刻触发 \code{AREA\_NG} / \code{PERIM\_NG} / \code{SHAPE\_NG}。
+  \item \textbf{质心平移与主轴旋转配准 + $0.85\times$ 差分门控}：为避免零件放歪导致模板差分大面积误报，先通过像素一阶矩求取前景质心 $(c_x, c_y)$，再依据二阶中心矩 $(\mu_{20}, \mu_{02}, \mu_{11})$ 计算主轴方向角：
+  \begin{equation}
+    \theta = \frac{1}{2}\operatorname{atan2}(2\mu_{11},\ \mu_{20} - \mu_{02})
+  \end{equation}
+  对居中归一化灰度图按 $\pm\theta$ 与 $\theta + 180^\circ$ 候选旋向旋转插值后与模板比对（解决对称方向二义性）。针对``不对称缺角反而引起主轴偏移约 $14^\circ$ 进而抵消部分缺陷''的问题，引入\textbf{最小差分门控}：仅当配准后模板差分均值 $\le 0.85 \times \text{未旋转差分均值}$ 时才采纳旋转对齐结果，否则以零旋转角保留缺角位置并高亮红框标定。
+  \item \textbf{3\,px 容带迭代共线合并直线棱边检测 (LSD)}：调用 \code{find\_line\_segments} 提取原始线段后，在 Web 仿真及端侧判废逻辑中按距离 $< 3\,\text{px}$ 且夹角满足共线重叠条件进行迭代合并，有效消除旋转双线性插值带来的锯齿断线误判，精准检出断边或缺失棱边（\code{EDGE\_NG}）。
+\end{enumerate}
+
+\subsection{端侧 \code{KPUHybridClassifier} 内存管理与零存盘策略}
+
+在 DNK230D 连续运行时，MicroPython 可用自由堆内存 \code{MEM\_FREE} 仅约 $3.90\,\text{MB}$。为同时保障系统不发生 \code{Out of fast frame buffer stack memory} 或 SD 卡 \code{EIO} 崩溃，\code{case2\_part\_inspector.py} 采取三项关键工程措施：
+  \begin{itemize}[leftmargin=2em]
+    \item \textbf{按需临时 RGB888 裁剪与自动降级}：当加载的 \code{.kmodel} 为 3 通道输入（\code{self.in\_c == 3}）时，\code{\_extract\_rgb\_roi} 仅对核心 ROI 区域临时执行 \code{raw\_img.copy(roi)} $\rightarrow$ \code{to\_rgb888()} 并转为 NCHW \code{uint8}，由芯片硬件预处理模块 \code{ai2d} 双线性缩放至 $224\times224$；若瞬时内存紧张触发异常，则自动降级复用 $320\times240$ 灰度图三通道复制缓冲，确保设备永不宕机。
+    \item \textbf{严格确定性张量释放}：在 \code{infer()} 的 \code{finally:} 块中按反向依赖顺序显式调用 \code{out\_tensor.release()}、\code{ai2d\_tensor.release()}、\code{in\_tensor.release()} 与 \code{nn.shrink\_memory\_pool()}，并必须在 \code{overlay\_canny\_from\_small} 修改共享灰度缓冲之前完成推理。
+    \item \textbf{零板载存盘串口回传}：彻底取消板端向劣质 SD 卡或内部 Flash 写图的逻辑，改为将原图 $2\times2$ 池化为 $320\times240$ JPEG（约 $6\,\text{KB}$），Base64 编码后经 USB 串口以单行 \code{\_\_PC\_ARCHIVE\_\_} 帧传回 PC 端落盘存储，实时预览图则采用 $4\times4$ 降采样（$160\times120$，约 $2.5\,\text{KB}$）按 $650\,\text{ms}$ 间隔推送。
+  \end{itemize}
+
+% ==============================================================================
+% 第 3 章：MVTec AD 端侧模型训练与量化编译
+% ==============================================================================
+\section{MVTec AD 端侧模型训练、消融与量化编译}
+
+虽然几何视觉引擎在轮廓尺寸、缺角和断边上能够实现 $100\%$ 检出，但面对零件表面细微划痕（\code{scratch}）、局部彩色污渍（\code{color}）以及正反面丝印/倒角翻转（\code{flip}）等纹理类缺陷，纯阈值与几何特征存在天然盲区。为此，本项目引入工业异常检测权威基准数据集 \textbf{MVTec AD}，构建了端云协同的轻量化深度学习模型流水线。
+
+\subsection{MVTec AD (\code{metal\_nut}) 数据集划分与下载实录}
+
+针对原始官网链接（\code{mydrive.ch}）失效的问题，工具脚本 \code{k230d\_ai/download\_mvtec.py} 支持通过 HuggingFace 公开镜像（优先 \code{MSherbinii/mvtec-ad-metal-nut}，回退 \code{bhanu6969/mvtec-ad}）多线程并发下载全部 335 张工业螺母高清图像，同时向 \code{dataset\_samples/mvtec\_metal\_nut/} 导出 16 张代表样本供 Web 端离线批量测试。
+
+\begin{table}[htbp]
+  \centering
+  \caption{MVTec AD (\code{metal\_nut}) 无泄漏分层数据集划分方案（固定种子 \code{seed=42}）}
+  \label{tab:mvtec_split}
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabularx}{\linewidth}{@{}lcccrY@{}}
+    \toprule
+    \textbf{类别标识} & \textbf{二分类标签} & \textbf{总图像数} & \textbf{训练池} & \textbf{留出验证集} & \textbf{典型外观缺陷特征说明} \\
+    \midrule
+    \code{train/good}   & \code{OK (0)} & 220 & 220 & 0  & 官方标准合格训练集 \\
+    \code{test/good}    & \code{OK (0)} & 22  & 15  & 7  & 不同旋转角下的合格金属螺母测试样本 \\
+    \code{test/bent}    & \code{NG (1)} & 25  & 17  & 8  & 外缘翅片弯折、压伤变形 \\
+    \code{test/color}   & \code{NG (1)} & 22  & 15  & 7  & 金属表面油漆/氧化异色斑块 \\
+    \code{test/flip}    & \code{NG (1)} & 23  & 16  & 7  & 零件正反面装反（翅片与倒角手性反向） \\
+    \code{test/scratch} & \code{NG (1)} & 23  & 16  & 7  & 盘面 $1\sim3\,\text{px}$ 细微金属划痕 \\
+    \midrule
+    \textbf{真实样本合计} & -- & \textbf{335} & \textbf{299} & \textbf{36} & 验证集与 PTQ 校准集 (\code{calib\_npy=32}) 完全零泄漏 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig_mvtec_samples.png}
+  \caption{MVTec AD (\code{metal\_nut}) 五类工业螺母样本实物图及最终端侧 INT8 模型在 36 张留出集上的检出率}
+  \label{fig:mvtec_samples}
+\end{figure}
+
+运行数据集下载脚本的实际终端输出如下：
+
+\begin{terminalbox}{PowerShell — python -u k230d\_ai/download\_mvtec.py --workers 16}
+\begin{Verbatim}[fontsize=\scriptsize]
+数据源: HuggingFace `MSherbinii/mvtec-ad-metal-nut` | 待同步文件数: 335
+[050/335] 新下载 0, 已跳过 50
+[100/335] 新下载 0, 已跳过 100
+[150/335] 新下载 30, 已跳过 120
+[200/335] 新下载 80, 已跳过 120
+[250/335] 新下载 130, 已跳过 120
+[300/335] 新下载 180, 已跳过 120
+[335/335] 新下载 215, 已跳过 120
+MVTec AD metal_nut 就绪: train/good=220, test/good=22, bent=25, color=22, flip=23, scratch=23 (总计 335 张)
+已导出 16 张 Web 测试样本至: X:\嵌入式\dataset_samples\mvtec_metal_nut
+\end{Verbatim}
+\end{terminalbox}
+
+\subsection{\code{MobileNetV2MultiScale} 网络设计与 KPU 算子适配}
+
+为在不超过 DNK230D 内存安全上限的前提下兼顾细微划痕识别与全局纹理语义，本文设计了 \textbf{\code{MobileNetV2MultiScale}}，整体前向与量化流水线如图~\ref{fig:net_arch} 所示：
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[
+    node distance=0.45cm and 0.65cm,
+    every node/.style={font=\sffamily\footnotesize},
+    nblock/.style={draw=brandBlue, fill=white, rounded corners=2pt, minimum height=0.92cm, align=center, line width=0.8pt, inner sep=6pt},
+    branch/.style={draw=brandBlue, fill=panelBg, rounded corners=2pt, minimum height=1.55cm, text width=3.45cm, align=center, line width=0.8pt, inner sep=6pt},
+    aux/.style={draw=warnAmber, fill=warnBg, dashed, rounded corners=2pt, minimum height=1.35cm, text width=3.2cm, align=center, line width=0.8pt, inner sep=5pt},
+    kblock/.style={draw=okGreen, fill=okBg, rounded corners=2pt, minimum height=1.35cm, text width=3.2cm, align=center, line width=0.9pt, inner sep=5pt},
+    arr/.style={-{Stealth[length=2.1mm]}, thick, color=brandBlue},
+    darr/.style={-{Stealth[length=2.1mm]}, thick, dashed, color=warnAmber}
+  ]
+    \node[nblock, text width=2.25cm] (in) {\textbf{输入张量}\\$[1,3,224,224]$\\\code{uint8 RGB}};
+    \node[nblock, right=0.55cm of in, text width=2.35cm] (norm) {\textbf{静态预处理}\\ \code{nncase} $\div 255$\\ImageNet 标准化};
+    \node[branch, right=0.7cm of norm, yshift=1.35cm] (early) {\textbf{早期浅层分支 \code{[:7]}}\\输出 $32\times28\times28$\\分解池化 $4\times4\rightarrow7\times7$\\Avg+Max Pool $\Rightarrow$ 64 维};
+    \node[branch, right=0.7cm of norm, yshift=-1.35cm] (late) {\textbf{深层语义分支 \code{[7:14]}}\\输出 $96\times14\times14$\\分解池化 $2\times2\rightarrow7\times7$\\Avg+Max Pool $\Rightarrow$ 192 维};
+    \node[nblock, right=4.95cm of norm, text width=1.95cm] (cat) {\textbf{特征拼接}\\ \code{Concat}\\256 维向量\\(\code{Drop 0.3})};
+    \node[kblock, right=0.65cm of cat, yshift=1.1cm] (head) {\textbf{主二分类头}\\ \code{Linear(256, 2)}\\输出 \code{[OK, NG]}\\导出 ONNX / K230};
+    \node[aux, right=0.65cm of cat, yshift=-1.1cm] (auxh) {\textbf{训练期 5 类辅助头}\\ \code{Linear(256, 5)}\\(5 类细粒度监督)\\导出 ONNX 时剥离};
+
+    \draw[arr] (in) -- (norm);
+    \draw[arr] (norm.east) |- (early.west);
+    \draw[arr] (early.south) -- (late.north);
+    \draw[arr] (early.east) -| ([xshift=-0.28cm]cat.west) -- (cat.west);
+    \draw[arr] (late.east) -| ([xshift=-0.28cm]cat.west) -- (cat.west);
+    \draw[arr] (cat.east) |- (head.west);
+    \draw[darr] (cat.east) |- (auxh.west);
+  \end{tikzpicture}%
+  }
+  \caption{\code{MobileNetV2MultiScale} 多尺度网络结构与 K230 KPU 原生算子分解设计}
+  \label{fig:net_arch}
+\end{figure}
+
+该结构包含四项针对嵌入式量化与工业小样本的关键优化：
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{100\% K230 KPU 原生静态算子}：摒弃会导致端侧编译失败或回退 CPU 的 \code{AdaptiveAvgPool2d} 与 \code{SiLU}，将全局平均/最大池化分解为卷积核 $\le 7\times7$ 的静态两级池化（$28\times28$ 经 $4\times4\rightarrow7\times7$，$14\times14$ 经 $2\times2\rightarrow7\times7$），确保 \code{nncase} 全图在 KPU 上硬加速执行。
+  \item \textbf{保形无镜像 $360^\circ$ 仿射与合成缺陷增广}：MVTec \code{metal\_nut} 的 \code{flip} 缺陷体现为螺纹/倒角手性反向，因此训练增强\textbf{严禁任何水平或垂直镜像翻转}，仅允许全角度 $360^\circ$ 旋转与轻度缩放平移；同时从 \code{train/good} 构造 48 份 \code{synth\_scratch}（环形区 $1\sim3\,\text{px}$ 金属划痕）与 24 份 \code{synth\_color}（羽化色斑）样本，通过 \code{WeightedRandomSampler} 均衡采样（\code{good} 占 50\%，4 类缺陷各占 12.5\%，真实与合成样本按 65:35 加权）。
+  \item \textbf{多任务辅助监督损失}：在保留外部输出仅 2 维 \code{[OK, NG]} 的同时，训练期引入 5 类辅助监督头：
+  \begin{equation}
+    \mathcal{L} = \mathcal{L}_{\text{CE}}\!\left(\hat{y}_{\text{bin}}, y_{\text{bin}};\, \epsilon=0.02\right) + 0.6\,\mathcal{L}_{\text{CE}}\!\left(\hat{y}_{\text{sub}}, y_{\text{sub}};\, \epsilon=0.02\right)
+  \end{equation}
+  迫使浅层与深层分支为 \code{scratch} 分配独立判别空间，防止梯度被易收敛的 \code{flip/bent} 样本完全主导。
+  \item \textbf{平衡准确率优先的选模准绳}：鉴于留出验证集中缺陷与合格比例接近 $4:1$（29 NG vs 7 OK），单纯依赖 NG 类 F1 会选中``全判 NG''的退化权重。脚本统一按照 $(\text{Balanced Acc},\ \min\text{子类准确率},\ \text{Macro-F1},\ -\text{Val Loss})$ 四级字典序保存最优权重。
+\end{enumerate}
+
+\subsection{三代实验迭代与量化对比分析}
+
+在研发过程中，我们依次开展了三轮严格无泄漏对照实验，完整指标汇总见表~\ref{tab:exp_compare}，训练收敛与分子类量化对比见图~\ref{fig:train_curves}、图~\ref{fig:ablation} 与图~\ref{fig:budget_cm}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{三代模型在 MVTec AD (\code{metal\_nut}) 留出验证集 ($n=36$) 上的定量消融与量化对比}
+  \label{tab:exp_compare}
+  \renewcommand{\arraystretch}{1.24}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}L{3.15cm}L{2.75cm}L{2.05cm}cccY@{}}
+    \toprule
+    \textbf{实验方案} & \textbf{输入与训练环境} & \textbf{参数 / 体积} & \textbf{准确率} & \textbf{平衡} & \textbf{scratch} & \textbf{核心发现} \\
+    \midrule
+    Exp1: \code{TinyPartNet} & $1\times128^2$ 灰度 (RTX 3050 从头) & 76,562 (FP32) & 83.3\% & 57.1\% & 100.0\% & 极度偏斜几乎全判 NG（\code{good=14.3\%}），损失停滞于 0.5524 \\
+    Exp2: \code{MobileNetV2-T14} & $1\times128^2$ 灰度 (RTX 3050 微调) & 542,338 (FP32) & 72.2\% & 82.8\% & 0.0\% & 降采样后细划痕被抹平，单通道丢失部分色度（\code{color=71.4\%}） \\
+    Exp3: \code{MobileNetV2MultiScale} & $3\times224^2$ RGB (Colab T4 辅助) & 544,327 (2.07\,MB ONNX) & \textbf{97.2\%} & \textbf{98.3\%} & \textbf{85.7\%} & 浅层高分辨分支 + 合成划痕突破短板，\code{good=100\%} \\
+    Exp3: \code{nncase 2.9.0 INT8} & $3\times224^2$ \code{uint8} (WSL2 仿真) & \textbf{759.52\,KB} & \textbf{97.2\%} & \textbf{98.3\%} & \textbf{85.7\%} & 平均余弦相似度 \textbf{0.9985}，较 FP32 \textbf{零掉点}（35/36） \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig_training_curves.pdf}
+  \caption{三代模型训练损失收敛曲线及 \code{MobileNetV2MultiScale} 在 Colab T4 上的留出验证集演进}
+  \label{fig:train_curves}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig_ablation_subtypes.pdf}
+  \caption{三代方案在 5 类测试子集与平衡准确率上的分子类对比及 INT8 量化保真度}
+  \label{fig:ablation}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig_model_budget_cm.pdf}
+  \caption{最终~\code{part\_cls.kmodel}~的 36 样本留出混淆矩阵及端侧 1.5\,MB 内存红线体积对比}
+  \label{fig:budget_cm}
+\end{figure}
+
+\subsection{训练与量化过程真实终端实录}
+
+\subsubsection{Colab CLI Tesla T4 GPU 训练、ONNX 导出与释放终端日志}
+
+通过独立的 Colab CLI GPU 会话 \code{k230d-mvtec-gpu}（避免占用笔记本算力，并在下载产物后即时销毁会话停止计费）执行的完整终端日志如下：
+
+\begin{terminalbox}{PowerShell + Colab CLI — k230d-mvtec-gpu (Tesla T4, PyTorch 2.14.1+cu130)}
+\begin{Verbatim}[fontsize=\scriptsize]
+> colab new -s k230d-mvtec-gpu --gpu T4
+[colab] Creating session 'k230d-mvtec-gpu'...
+[colab] Session READY.
+> colab upload -s k230d-mvtec-gpu k230d_ai/download_mvtec.py /content/download_mvtec.py
+> colab upload -s k230d-mvtec-gpu k230d_ai/train_part_cls.py /content/train_part_cls.py
+> colab exec -s k230d-mvtec-gpu --timeout 600 -f k230d_ai/colab_train_runner.py
+
+$ nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
+Tesla T4, 15360 MiB
+
+$ /usr/bin/python3 -u /content/train_part_cls.py --mvtec-dir /content/datasets/mvtec_ad/metal_nut \
+  --out-dir /content/out --ckpt /content/out/part_cls.pt --arch MobileNetV2MultiScale \
+  --img-size 224 --channels 3 --epochs 60 --batch-size 32
+数据集: MVTec AD · metal_nut | 真实训练池=299 | 合成缺陷=72 | 留出验证集=36
+设备: Tesla T4 | 网络: MobileNetV2MultiScale (544,327 params) | 输入: 1x3x224x224
+[Epoch 10/60] loss=0.2330 | acc=91.7% bal_acc=94.8% good=100.0% scratch=71.4% (TP=26 TN=7 FP=0 FN=3)
+[Epoch 20/60] loss=0.1632 | acc=97.2% bal_acc=98.3% good=100.0% scratch=85.7% (TP=28 TN=7 FP=0 FN=1)
+[Epoch 30/60] loss=0.1436 | acc=97.2% bal_acc=98.3% good=100.0% scratch=85.7% (TP=28 TN=7 FP=0 FN=1)
+[Epoch 40/60] loss=0.1462 | acc=97.2% bal_acc=98.3% good=100.0% scratch=85.7% (TP=28 TN=7 FP=0 FN=1)
+[Epoch 50/60] loss=0.1378 | acc=97.2% bal_acc=98.3% good=100.0% scratch=85.7% (TP=28 TN=7 FP=0 FN=1)
+[Epoch 60/60] loss=0.1330 | acc=97.2% bal_acc=98.3% good=100.0% scratch=85.7% (TP=28 TN=7 FP=0 FN=1)
+最优权重已保存至 /content/out/part_cls.pt | 留出验证集 FP32 准确率: 97.2% | 平衡准确率: 98.3% | Macro-F1: 95.8%
+  - bent    : 8/8 (100.0%)
+  - color   : 7/7 (100.0%)
+  - flip    : 7/7 (100.0%)
+  - good    : 7/7 (100.0%)
+  - scratch : 6/7 (85.7%)
+已生成 32 份 PTQ 校准样本 (calib_npy) 与 36 份留出测试样本 (val_npy)
+训练报告已写入: /content/out/eval_report.json
+已导出 ONNX (MobileNetV2MultiScale, 1x3x224x224): /content/out/part_cls.onnx (2118.6 KB)
+[ONNXRuntime 核验] /content/out/part_cls.onnx (2118.6 KB) | 留出集准确率: 35/36 (97.2%)
+
+> colab download -s k230d-mvtec-gpu /content/out/part_cls.pt k230d_ai/out/part_cls.pt
+> colab download -s k230d-mvtec-gpu /content/out/part_cls.onnx k230d_ai/out/part_cls.onnx
+> colab download -s k230d-mvtec-gpu /content/out/eval_report.json k230d_ai/out/eval_report.json
+> colab stop -s k230d-mvtec-gpu
+[colab] Stopping session 'k230d-mvtec-gpu'...
+[colab] Session terminated.
+\end{Verbatim}
+\end{terminalbox}
+
+\subsubsection{WSL2 \code{nncase 2.9.0} 编译 INT8 \code{.kmodel} 与全量 Simulator 验证日志}
+
+由于 PyPI 上的 \code{nncase-kpu} 仅提供 Linux \code{x86\_64} Wheel 且 \code{nncase 2.9.0} 编译器依赖 \code{.NET 7} 运行库，我们在 WSL2 \code{Ubuntu-22.04} 中自动生成同种子校准/验证张量并完成 K230 编译与全量 36 张仿真校验：
+
+\begin{terminalbox}{WSL2 Ubuntu-22.04 — uv + .NET 7.0.20 + nncase==2.9.0 + nncase-kpu==2.9.0}
+\begin{Verbatim}[fontsize=\scriptsize]
+> python k230d_ai/train_part_cls.py --mvtec-dir datasets/mvtec_ad/metal_nut --img-size 224 --channels 3 --prep-npy-only
+已准备 1x3x224x224 量化与验证张量: calib_npy=32, val_npy=36
+
+> wsl -d Ubuntu-22.04 -- env DOTNET_ROOT=/home/cld/.dotnet DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 \
+  /home/cld/.local/bin/uv run --python 3.10 --with nncase==2.9.0 --with nncase-kpu==2.9.0 \
+  --with onnxruntime --with numpy==1.26.4 python3 /mnt/x/嵌入式/k230d_ai/export_kmodel.py
+
+编译成功 (nncase 2.9.0): /mnt/x/嵌入式/k230d_ai/out/part_cls.kmodel (759.5 KB)
+版本归档副本: /mnt/x/嵌入式/k230d_ai/out/part_cls_nncase2.9.0.kmodel
+Simulator 全量验证 (36 张) | 平均余弦相似度: 0.9985 (最小: 0.9897)
+INT8 准确率 (th=0.50): 97.2% F1=98.2% (TP=28 TN=7 FP=0 FN=1)
+INT8 准确率 (th=0.65 板端默认): 97.2% F1=98.2% (TP=28 TN=7 FP=0 FN=1)
+  - bent    : 8/8 (100.0%)
+  - color   : 7/7 (100.0%)
+  - flip    : 7/7 (100.0%)
+  - good    : 7/7 (100.0%)
+  - scratch : 6/7 (85.7%)
+已更新评测报告: /mnt/x/嵌入式/k230d_ai/out/eval_report.json
+已同步前端静态模型报告: /mnt/x/嵌入式/web_showcase/frontend/public/model_report.json
+\end{Verbatim}
+\end{terminalbox}
+
+% ==============================================================================
+% 第 4 章：系统部署、真机联调与故障排查
+% ==============================================================================
+\section{系统部署、真机联调与故障排查}
+
+\subsection{软硬件环境依赖清单}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{PC 上位机}：Windows 10/11、Python 3.10+（推荐安装 \code{uv} 或 \code{pyserial} 串口库）、现代 Chromium/Edge 浏览器；如需重新构建前端，需 Node.js 18+。
+  \item \textbf{开发板端}：正点原子 DNK230D 开发板，烧录匹配 \code{nncase 2.9.0} 运行时的 CanMV 固件（已验证版本：\code{CanMV 0295137e6}），MicroSD 卡剩余容量 $> 10\,\text{MB}$。
+  \item \textbf{端侧模型编译环境（仅需重新训练或定制零件时）}：WSL2 \code{Ubuntu-22.04}，安装 Python 3.10、\code{uv} 及 \code{.NET 7} 运行库（\code{dotnet-install.sh --runtime dotnet --channel 7.0}）。
+\end{itemize}
+
+\subsection{PC 展示平台启动与 DNK230D 真机部署步骤}
+
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{部署 \code{.kmodel} 至开发板 SD 卡}：将仓库中已编译好的 \code{k230d\_ai/out/part\_cls.kmodel}（$759.52\,\text{KB}$）拷贝至开发板 MicroSD 卡目录 \code{/sdcard/models/part\_cls.kmodel}，并将 SD 卡插入 DNK230D。
+  \item \textbf{启动本地上位机服务}：双击项目下的 \code{web\_showcase/启动展示网站.bat}，或直接在项目根目录执行：
+  \begin{terminalbox}{PowerShell — 启动本地服务 (:8090)}
+\begin{Verbatim}[fontsize=\scriptsize]
+uv run --with pyserial python web_showcase/server.py
+# 成功启动输出:
+# K230D 质检仪展示网站已启动: http://127.0.0.1:8090 (WebSocket ws://127.0.0.1:8090/ws)
+\end{Verbatim}
+  \end{terminalbox}
+  \item \textbf{硬件连接与一键联机}：使用 Type-C 数据线将电脑连接至 DNK230D \textbf{侧边 USB-CDC 串口}（务必先关闭 CanMV IDE，避免串口被独占）；在浏览器打开 \code{http://127.0.0.1:8090}，在右上角下拉框选择对应端口（默认 \code{COM9}），点击 \textbf{「连接 (COM9)」}。上位机将自动下发并拉起 \code{case2\_part\_inspector.py}。
+  \item \textbf{标准件标定与融合复检}：
+    \begin{itemize}[leftmargin=1.5em]
+      \item 将合格标准零件置于摄像头 ROI 框内，按下板载 \code{KEY0}（或网页点击 \code{K0 标定模板}），等待提示标准面积与棱边数锁存成功；
+      \item 在网页右侧「K230D 投屏与遥控」中点击 \textbf{「KPU: 开」} 与 \textbf{「位姿配准: 开」}，板端即在几何质检通过后自动触发 \code{part\_cls.kmodel} AI 复检；
+      \item 离线体验与验证：无需连接开发板时，可在「评测」页签点击「运行 20 样本基准评测」（$100.0\%$ 准确率），或点击「上传标注图片批量评测」批量选取 \code{dataset\_samples/mvtec\_metal\_nut/} 下 16 张 MVTec 真图直接评测。
+    \end{itemize}
+\end{enumerate}
+
+\subsection{常见工程故障排查手册}
+
+\begin{table}[H]
+  \centering
+  \caption{常见故障现象、根因与标准排查措施}
+  \label{tab:troubleshoot}
+  \renewcommand{\arraystretch}{1.24}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}L{3.55cm}L{3.65cm}Y@{}}
+    \toprule
+    \textbf{故障现象} & \textbf{根因定位} & \textbf{解决措施} \\
+    \midrule
+    连接串口失败 / Access Denied & CanMV IDE 或旧终端占用了 COM 口 & 关闭 CanMV IDE 或串口调试助手，点击端口栏刷新按钮重新连接 \\
+    板端运行久后报 \code{EIO} 或花屏熄屏 & 早期固件向受损 SD 卡反复写图 & 保留最新无存盘版本程序；若仅放置只读 \code{.kmodel} 仍报 \code{EIO}，重新格式化 SD 卡为 FAT32 \\
+    \code{load\_kmodel} 失败或推理输出异常 & 模型版本与固件 \code{nncase} 不匹配 & 严格固定使用 \code{nncase==2.9.0} 与 \code{nncase-kpu==2.9.0} 编译，对应固件 \code{0295137e6} \\
+    WSL2 报 \code{Failed to get hostfxr path} & Linux 环境缺失 \code{.NET 7} 运行库 & 运行 \code{dotnet-install.sh --runtime dotnet --channel 7.0} 并设置 \code{DOTNET\_ROOT} \\
+    Simulator 报 \code{k230.sc: not found} & \code{site-packages} 未在系统 \code{PATH} 中 & 使用最新 \code{export\_kmodel.py}（已自动向 \code{PATH} 和 \code{NNCASE\_PLUGIN\_PATH} 注入目录） \\
+    WSL2 导入 \code{nncase} 报 NumPy ABI 错 & \code{nncase 2.9} 基于 NumPy 1.x 编译 & 运行时强制指定 \code{--with numpy==1.26.4} 避开 NumPy 2.x 破坏性变更 \\
+    网页未显示最新实测档案卡片 & 旧 \code{server.py} 进程或浏览器缓存 & 按 \code{Ctrl+Shift+R} 强制刷新，或重启 \code{web\_showcase/启动展示网站.bat} 加载 \code{/api/model-info} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{infobox}{工程维护提示}
+  本手册全部图表可由同级目录脚本 \code{docs/manual/generate\_figures.py} 依据最新 \code{k230d\_ai/out/eval\_report.json} 一键重新生成；手册源码 \code{docs/manual/k230d\_user\_manual.tex} 使用 \code{xelatex} 连编两遍即可输出含完整目录、矢量电路/架构图与交叉引用的 PDF 文档。
+\end{infobox}
+
+\end{document}

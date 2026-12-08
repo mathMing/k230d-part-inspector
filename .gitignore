@@ -25,3 +25,12 @@ k230d_ai/out/val_npy/
 k230d_ai/out/val_manifest.json
 gmodel_dump_dir/
 tmp/
+
+# LaTeX build intermediates
+docs/manual/*.aux
+docs/manual/*.log
+docs/manual/*.out
+docs/manual/*.toc
+docs/manual/*.fls
+docs/manual/*.fdb_latexmk
+docs/manual/*.synctex.gz
