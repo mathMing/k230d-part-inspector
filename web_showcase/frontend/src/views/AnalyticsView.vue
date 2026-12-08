@@ -25,6 +25,22 @@
         </div>
       </div>
       <div class="toolbar-actions">
+        <button
+          type="button"
+          class="ind-btn"
+          :class="{ primary: chartViewMode === '2d' }"
+          @click="chartViewMode = '2d'"
+        >
+          2D SPC 控制图
+        </button>
+        <button
+          type="button"
+          class="ind-btn"
+          :class="{ primary: chartViewMode === '3d' }"
+          @click="chartViewMode = '3d'"
+        >
+          3D 公差包络体
+        </button>
         <button class="ind-btn" :disabled="resetting" @click="handleResetDemo">
           {{ resetting ? "载入中..." : "载入演示数据集" }}
         </button>
@@ -34,8 +50,8 @@
       </div>
     </div>
 
-    <!-- 图表双分栏 -->
-    <div class="charts-split">
+    <!-- 图表双分栏 / 3D 公差包络 -->
+    <div v-show="chartViewMode === '2d'" class="charts-split">
       <div class="chart-pane">
         <div class="pane-head">
           <span class="pane-title">SPC 面积偏差控制图 (Area Deviation %)</span>
@@ -51,6 +67,13 @@
         <div ref="cycleChartEl" class="chart-canvas" />
       </div>
     </div>
+    <ToleranceHull3D
+      v-if="chartViewMode === '3d'"
+      :records="records"
+      :area-ratio="Number(tol?.areaRatio || 0.12)"
+      :circ-diff="Number(tol?.circDiff || 0.18)"
+      @select-record="onSelectHullRecord"
+    />
 
     <!-- 历史台账数据表 -->
     <div class="table-pane">
@@ -78,10 +101,12 @@
 </template>
 
 <script setup>
-import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { NButton, NDataTable, NModal, NTag, useMessage } from "naive-ui";
 import * as echarts from "echarts";
 import { inspectorApi } from "../api/inspector";
+
+const ToleranceHull3D = defineAsyncComponent(() => import("../components/ToleranceHull3D.vue"));
 
 const props = defineProps({
   records: { type: Array, default: () => [] },
@@ -95,9 +120,21 @@ const areaLimitPct = computed(() => Math.round((Number(props.tol?.areaRatio) || 
 
 const spcChartEl = ref(null);
 const cycleChartEl = ref(null);
+const chartViewMode = ref("2d");
 const resetting = ref(false);
 const previewOpen = ref(false);
 const previewSrc = ref("");
+
+function onSelectHullRecord(rec) {
+  if (!rec) return;
+  if (rec.image_url || rec.image_data) {
+    previewSrc.value = rec.image_url || rec.image_data;
+    previewTitle.value = `${rec.part_code ? rec.part_code + " · " : ""}${rec.timestamp || ""} · ${rec.status} [${rec.reason || "PASS"}]`;
+    previewOpen.value = true;
+  } else {
+    message.info(`样本 ${rec.part_code || rec.seq_id}: ${rec.status} (${rec.reason || "PASS"})`);
+  }
+}
 const previewTitle = ref("");
 
 let spcChart = null;

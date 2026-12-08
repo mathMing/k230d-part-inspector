@@ -4,24 +4,31 @@
     <section class="viewport-pane">
       <div class="pane-toolbar">
         <div class="tb-left">
-          <span class="pane-title">光学视窗</span>
+          <span class="pane-title">视窗模式</span>
           <n-button-group size="tiny">
+            <n-button :type="stageViewMode === '2d' ? 'primary' : 'default'" @click="stageViewMode = '2d'">2D 光学</n-button>
+            <n-button :type="stageViewMode === 'terrain' ? 'primary' : 'default'" @click="stageViewMode = 'terrain'">3D 地形</n-button>
+            <n-button :type="stageViewMode === 'relief' ? 'primary' : 'default'" @click="stageViewMode = 'relief'">2.5D 形貌</n-button>
+            <n-button :type="stageViewMode === 'twin' ? 'primary' : 'default'" @click="stageViewMode = 'twin'">3D 孪生</n-button>
+          </n-button-group>
+          <span class="tb-sep" />
+          <n-button-group v-if="stageViewMode === '2d'" size="tiny">
             <n-button :type="viewMode === 'overlay' ? 'primary' : 'default'" @click="setViewMode('overlay')">叠加</n-button>
             <n-button :type="viewMode === 'binary' ? 'primary' : 'default'" @click="setViewMode('binary')">二值</n-button>
             <n-button :type="viewMode === 'diff' ? 'primary' : 'default'" @click="setViewMode('diff')">差分</n-button>
           </n-button-group>
-          <span class="tb-sep" />
-          <n-button-group size="tiny">
+          <span v-if="stageViewMode === '2d'" class="tb-sep" />
+          <n-button-group v-if="stageViewMode === '2d'" size="tiny">
             <n-button :type="zoomMode === 'fit' ? 'primary' : 'default'" @click="zoomMode = 'fit'">适应</n-button>
             <n-button :type="zoomMode === '100' ? 'primary' : 'default'" @click="zoomMode = '100'">1:1</n-button>
           </n-button-group>
-          <span class="tb-sep" />
+          <span v-if="stageViewMode === '2d'" class="tb-sep" />
           <n-space size="small" align="center">
             <n-checkbox v-model:checked="useLightComp" @update:checked="run">光照补偿</n-checkbox>
             <n-checkbox v-model:checked="usePoseAlign" @update:checked="onTogglePoseAlign">位姿配准</n-checkbox>
             <n-checkbox v-model:checked="showEdges" @update:checked="run">Canny</n-checkbox>
             <n-checkbox v-model:checked="showSegs" @update:checked="run">LSD</n-checkbox>
-            <n-checkbox v-model:checked="showCrosshair">准星</n-checkbox>
+            <n-checkbox v-if="stageViewMode === '2d'" v-model:checked="showCrosshair">准星</n-checkbox>
           </n-space>
         </div>
         <div class="tb-right mono">
@@ -30,8 +37,8 @@
         </div>
       </div>
 
-      <div class="canvas-stage" :class="{ 'zoom-100': zoomMode === '100' }">
-        <div class="canvas-wrap">
+      <div class="canvas-stage" :class="{ 'zoom-100': stageViewMode === '2d' && zoomMode === '100' }">
+        <div v-show="stageViewMode === '2d'" class="canvas-wrap">
           <canvas
             ref="canvasRef"
             :width="WORK_W"
@@ -46,6 +53,30 @@
             <div class="crosshair-v" :style="{ left: `${(cursorPos.x / WORK_W) * 100}%` }" />
           </template>
         </div>
+        <Surface3DViewer
+          v-if="stageViewMode === 'terrain' || stageViewMode === 'relief'"
+          :mode="stageViewMode"
+          :viz3d="evalRes.viz3d"
+          :status="evalRes.status"
+          :reason="evalRes.reason"
+          :defect-count="evalRes.defects"
+          :cycle-ms="evalRes.cycle_ms"
+        />
+        <DigitalTwin3D
+          v-else-if="stageViewMode === 'twin'"
+          :status="evalRes.status"
+          :reason="evalRes.reason"
+          :pose-dx="evalRes.poseDx"
+          :pose-dy="evalRes.poseDy"
+          :pose-deg="evalRes.poseDeg"
+          :cycle-ms="evalRes.cycle_ms"
+          :ai-label="records[0]?.ai_label || ''"
+          :ai-subtype="records[0]?.ai_subtype || ''"
+          :anomaly-score="records[0]?.anomaly_score || 0"
+          :plc-enabled="plcEnabled"
+          :ai-enabled="aiEnabled"
+          :active-model="activeModel"
+        />
         <video ref="videoRef" autoplay playsinline muted style="display:none" />
       </div>
 
@@ -270,11 +301,14 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, onMounted, onUnmounted } from "vue";
+import { ref, reactive, computed, watch, defineAsyncComponent, onMounted, onUnmounted } from "vue";
 import { useMessage } from "naive-ui";
 import { inspectorApi } from "../api/inspector";
 import { PRESET_SAMPLES, TEMPLATE_SLOTS } from "../constants/inspectorConfig";
 import { WORK_W, WORK_H, createDefaultRoi, evaluateFrame } from "../utils/visionEngine";
+
+const Surface3DViewer = defineAsyncComponent(() => import("../components/Surface3DViewer.vue"));
+const DigitalTwin3D = defineAsyncComponent(() => import("../components/DigitalTwin3D.vue"));
 
 const props = defineProps({
   records: { type: Array, required: true },
@@ -297,6 +331,7 @@ srcCanvas.height = WORK_H;
 const srcCtx = srcCanvas.getContext("2d", { willReadFrequently: true });
 
 const preset = ref("ok");
+const stageViewMode = ref("2d");
 const viewMode = ref("overlay");
 const zoomMode = ref("fit");
 const showAdvancedDock = ref(false);
@@ -371,7 +406,7 @@ const evalRes = reactive({
   status: "OK", reason: "PASS", area: 0, perim: 0,
   circularity: 0, aspect: 0, seg_cnt: 0, defects: 0, defectRects: [],
   cycle_ms: 0, throughput: 0, mask: null, cx: 0, cy: 0, angleRad: 0, angleDeg: 0,
-  poseDx: 0, poseDy: 0, poseDeg: 0, bboxW: 0, hist: [], thresh: 128
+  poseDx: 0, poseDy: 0, poseDeg: 0, bboxW: 0, hist: [], thresh: 128, viz3d: null
 });
 const activeDefectIdx = ref(-1);
 

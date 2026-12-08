@@ -414,6 +414,138 @@ def gen_patchcore_zeroshot(out_dir: Path, report: dict):
     plt.close(fig)
 
 
+def gen_3d_heatmaps(out_dir: Path, project_root: Path):
+    """生成 nncase 2.9.0 INT8 Simulator 实测 5 细类 28x28 3D 异常能量地形与 0.45 阈值截平面图。"""
+    hm_json = project_root / "web_showcase" / "frontend" / "public" / "sim_heatmaps_3d.json"
+    data = json.loads(hm_json.read_text(encoding="utf-8"))
+    items = data.get("items", {})
+    thr = float(data.get("threshold", 0.45))
+    order = ["good", "bent", "color", "flip", "scratch"]
+
+    fig = plt.figure(figsize=(14.4, 3.85))
+    xg, yg = np.meshgrid(np.arange(28), np.arange(28))
+    th_plane = np.full((28, 28), thr, dtype=np.float32)
+
+    for idx, sub in enumerate(order, 1):
+        ax = fig.add_subplot(1, 5, idx, projection="3d")
+        it = items[sub]
+        z = np.asarray(it["heatmap"], dtype=np.float32)
+        ax.plot_surface(xg, yg, z, cmap="coolwarm", vmin=0.0, vmax=1.0,
+                        linewidth=0.12, edgecolor="#CBD5E1", alpha=0.95)
+        ax.plot_surface(xg, yg, th_plane, color="#DC2626", alpha=0.14, shade=False)
+        ax.view_init(elev=28, azim=-56)
+        ax.set_xlim(0, 27)
+        ax.set_ylim(0, 27)
+        ax.set_zlim(0, 1.05)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.set_zticks([0.0, 0.5, 1.0] if idx == 1 else [])
+        if idx == 1:
+            ax.tick_params(axis="z", labelsize=7.5, pad=3)
+        is_ok = it.get("pred_label") == "OK"
+        col = "#16A34A" if is_ok else "#DC2626"
+        ax.set_title(
+            f"{sub} | 峰值 {it['max_score']:.3f}\nINT8: {it['pred_label']} ({it['pred_conf']*100:.1f}%)",
+            fontsize=9.2, color=col, fontweight="bold", pad=2,
+        )
+
+    fig.suptitle(
+        "nncase 2.9.0 INT8 Simulator 实测：TriTask 五类样本 28×28 三维异常能量地形与 0.45 阈值告警截面",
+        fontsize=11.8, fontweight="bold", color="#0F172A", y=0.98,
+    )
+    fig.subplots_adjust(left=0.05, right=0.98, top=0.82, bottom=0.04, wspace=0.14)
+    fig.savefig(out_dir / "fig_3d_heatmaps.pdf", dpi=260, bbox_inches="tight", pad_inches=0.08)
+    fig.savefig(out_dir / "fig_3d_heatmaps.png", dpi=240, bbox_inches="tight", pad_inches=0.08)
+    plt.close(fig)
+
+
+def gen_3d_manifold(out_dir: Path, project_root: Path):
+    """生成 Uni16 全 16 域 3D PCA 流形与 PatchCore v4 原型决策超球 3D 对比图。"""
+    emb_json = project_root / "web_showcase" / "frontend" / "public" / "embeddings_3d.json"
+    emb = json.loads(emb_json.read_text(encoding="utf-8"))
+    uni = emb["uni16"]
+    sp_v4 = emb["patchcore_spheres"]["v4_metal_nut"]
+    sp_v3 = emb["patchcore_spheres"]["v3_screw"]
+
+    fig = plt.figure(figsize=(13.2, 5.2))
+
+    # (a) Uni16 16-Domain 3D PCA Manifold
+    ax1 = fig.add_subplot(1, 2, 1, projection="3d")
+    domains = uni["domains"]
+    cmap16 = plt.get_cmap("tab20")
+    for dom_id, dom in enumerate(domains):
+        pts = [p for p in uni["points"] if p["dom_id"] == dom_id]
+        if not pts:
+            continue
+        xs = [p["x"] for p in pts]
+        ys = [p["y"] for p in pts]
+        zs = [p["z"] for p in pts]
+        ax1.scatter(xs, ys, zs, s=15, color=cmap16(dom_id % 20), alpha=0.84, label=dom)
+    evr = uni["explained_variance"]
+    ax1.set_xlabel(f"PC1 ({evr[0]*100:.1f}%)", fontsize=8.5, labelpad=4)
+    ax1.set_ylabel(f"PC2 ({evr[1]*100:.1f}%)", fontsize=8.5, labelpad=4)
+    ax1.set_zlabel(f"PC3 ({evr[2]*100:.1f}%)", fontsize=8.5, labelpad=4)
+    ax1.view_init(elev=22, azim=38)
+    ax1.set_title(
+        f"(a) Uni16 全 16 工业域 3D 特征流形 (n={uni['num_points']}, 域准确率 {uni['domain_acc_pct']}%)",
+        fontsize=10.5, color="#0F172A", pad=8,
+    )
+    ax1.legend(loc="upper center", bbox_to_anchor=(0.5, -0.08), ncol=4, fontsize=6.6, frameon=True, edgecolor="#CBD5E1")
+
+    # (b) PatchCore v4 Hypersphere (metal_nut)
+    ax2 = fig.add_subplot(1, 2, 2, projection="3d")
+    u = np.linspace(0, 2 * np.pi, 28)
+    v = np.linspace(0, np.pi, 18)
+    r_vis = 1.05
+    sx = r_vis * np.outer(np.cos(u), np.sin(v))
+    sy = r_vis * np.outer(np.sin(u), np.sin(v))
+    sz = r_vis * np.outer(np.ones_like(u), np.cos(v))
+    ax2.plot_wireframe(sx, sy, sz, color="#0284C7", linewidth=0.55, alpha=0.32)
+
+    thr = max(0.015, float(sp_v4["threshold_r"]))
+    for kind, label, col, sz_pt in [
+        ("bank", "Bank 原型核心 (128)", "#1E3A8A", 14),
+        ("normal", f"OK 样本 (均值 r={sp_v4['stats']['normal_mean_r']:.3f})", "#059669", 24),
+        ("defect", f"NG 缺陷突围 (均值 r={sp_v4['stats']['defect_mean_r']:.3f})", "#DC2626", 32),
+    ]:
+        pts = [p for p in sp_v4["points"] if p["kind"] == kind]
+        coords = []
+        for idx, p in enumerate(pts):
+            vec = np.array([p["x"], p["y"], p["z"]], dtype=np.float32)
+            nrm = np.linalg.norm(vec) + 1e-6
+            vec = vec / nrm
+            if kind == "bank":
+                nr = 0.25 + (idx % 7) / 14.0
+            elif kind == "normal":
+                nr = min(0.95, 0.35 + (p["r"] / thr) * 0.55)
+            else:
+                nr = max(1.12, min(2.25, (p["r"] / thr) * r_vis))
+            coords.append(vec * nr)
+        if coords:
+            arr = np.asarray(coords)
+            ax2.scatter(arr[:, 0], arr[:, 1], arr[:, 2], s=sz_pt, c=col, alpha=0.88, label=label)
+
+    ax2.set_xlim(-2.2, 2.2)
+    ax2.set_ylim(-2.2, 2.2)
+    ax2.set_zlim(-2.2, 2.2)
+    ax2.set_xlabel("X (方向降维)", fontsize=8.5, labelpad=4)
+    ax2.set_ylabel("Y (方向降维)", fontsize=8.5, labelpad=4)
+    ax2.set_zlabel("Z (方向降维)", fontsize=8.5, labelpad=4)
+    ax2.view_init(elev=20, azim=-42)
+    v4_m = sp_v4["stats"]["margin"]
+    v3_m = sp_v3["stats"]["margin"]
+    ax2.set_title(
+        f"(b) PatchCore v4 决策超球 (metal_nut 裕度 +{v4_m:.3f} vs v3 screw {v3_m:.3f})",
+        fontsize=10.2, color="#0F172A", pad=8,
+    )
+    ax2.legend(loc="upper center", bbox_to_anchor=(0.5, -0.08), ncol=1, fontsize=7.5, frameon=True, edgecolor="#CBD5E1")
+
+    fig.subplots_adjust(left=0.05, right=0.97, top=0.91, bottom=0.22, wspace=0.14)
+    fig.savefig(out_dir / "fig_3d_manifold.pdf", dpi=260, bbox_inches="tight", pad_inches=0.08)
+    fig.savefig(out_dir / "fig_3d_manifold.png", dpi=240, bbox_inches="tight", pad_inches=0.08)
+    plt.close(fig)
+
+
 def main():
     setup_style()
     manual_dir = Path(__file__).resolve().parent
@@ -432,7 +564,9 @@ def main():
     gen_tritask_heatmaps(fig_dir, project_root)
     gen_multicat_and_quant(fig_dir, report)
     gen_patchcore_zeroshot(fig_dir, report)
-    print(f"已生成全部 7 张手册图表至: {fig_dir}")
+    gen_3d_heatmaps(fig_dir, project_root)
+    gen_3d_manifold(fig_dir, project_root)
+    print(f"已生成全部 9 张手册图表至: {fig_dir}")
 
 
 if __name__ == "__main__":

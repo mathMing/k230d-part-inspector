@@ -1,0 +1,123 @@
+% Core Claim: Volumetric 3D tensor pipeline showing MobileNetV2TriTask and PatchCore v4 quantized completely on K230 KPU INT8.
+% Archetype & Tier: Isometric 3D Tensor Slab Neural Architecture | Medium | Print width 15.5cm
+\documentclass[tikz,border=14pt]{standalone}
+\usepackage{xcolor,tikz,amsmath,amssymb}
+
+\usepackage[UTF8,fontset=none]{ctex}
+\IfFontExistsTF{Helvetica Neue}{\setsansfont{Helvetica Neue}\setmainfont{Helvetica Neue}}{%
+  \IfFontExistsTF{Arial}{\setsansfont{Arial}\setmainfont{Arial}}{%
+    \IfFontExistsTF{Liberation Sans}{\setsansfont{Liberation Sans}\setmainfont{Liberation Sans}}{%
+      \IfFontExistsTF{DejaVu Sans}{\setsansfont{DejaVu Sans}\setmainfont{DejaVu Sans}}{}}}}
+\IfFontExistsTF{PingFang SC}{\setCJKmainfont{PingFang SC}\setCJKsansfont{PingFang SC}}{%
+  \IfFontExistsTF{Microsoft YaHei}{\setCJKmainfont{Microsoft YaHei}\setCJKsansfont{Microsoft YaHei}}{%
+    \IfFontExistsTF{FandolHei}{\setCJKmainfont{FandolHei}\setCJKsansfont{FandolHei}}{}}}
+
+\usetikzlibrary{arrows.meta,positioning,calc}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\definecolor{inkMain}{HTML}{0F172A}
+\definecolor{inkSub}{HTML}{334155}
+\definecolor{blueLine}{HTML}{1D4ED8}
+\definecolor{blueFill}{HTML}{DBEAFE}
+\definecolor{blueBg}{HTML}{F4F7FC}
+\definecolor{cyanLine}{HTML}{0284C7}
+\definecolor{cyanFill}{HTML}{E0F2FE}
+\definecolor{amberLine}{HTML}{D97706}
+\definecolor{amberFill}{HTML}{FEF3C7}
+\definecolor{greenLine}{HTML}{059669}
+\definecolor{greenFill}{HTML}{D1FAE5}
+\definecolor{redLine}{HTML}{DC2626}
+\definecolor{redFill}{HTML}{FEE2E2}
+
+\newcommand{\tensorcube}[7]{%
+  \pgfmathsetmacro{\dx}{#5*0.56}
+  \pgfmathsetmacro{\dy}{#5*0.34}
+  \fill[#6!72!black!15] (#1+#3,#2) -- (#1+#3+\dx,#2+\dy) -- (#1+#3+\dx,#2+#4+\dy) -- (#1+#3,#2+#4) -- cycle;
+  \fill[#6!85!white] (#1,#2+#4) -- (#1+\dx,#2+#4+\dy) -- (#1+#3+\dx,#2+#4+\dy) -- (#1+#3,#2+#4) -- cycle;
+  \fill[#6] (#1,#2) rectangle (#1+#3,#2+#4);
+  \draw[#7, line width=0.8pt] (#1,#2) rectangle (#1+#3,#2+#4);
+  \draw[#7, line width=0.7pt] (#1,#2+#4) -- (#1+\dx,#2+#4+\dy) -- (#1+#3+\dx,#2+#4+\dy) -- (#1+#3,#2+#4);
+  \draw[#7, line width=0.7pt] (#1+#3,#2) -- (#1+#3+\dx,#2+\dy) -- (#1+#3+\dx,#2+#4+\dy);
+}
+
+\tikzset{
+  tlabel/.style={
+    rectangle, rounded corners=3pt, draw=#1, fill=white,
+    line width=0.8pt, align=center, inner xsep=7pt, inner ysep=5pt,
+    font=\sffamily\footnotesize, text=inkMain
+  },
+  branchbox/.style={
+    rectangle, rounded corners=3pt, draw=#1, fill=white,
+    line width=0.85pt, align=left, inner xsep=8pt, inner ysep=6pt,
+    font=\sffamily\footnotesize, text=inkMain, text width=5.65cm
+  },
+  arr/.style={-{Stealth[length=2.1mm]}, thick, color=blueLine},
+  darr/.style={-{Stealth[length=2.1mm]}, thick, dashed, color=amberLine}
+}
+
+\begin{document}
+\begin{tikzpicture}[x=1cm, y=1cm]
+
+% Outer canvas
+\draw[rounded corners=5pt, fill=blueBg, draw=blueLine!40, line width=0.9pt]
+  (-0.7,-0.9) rectangle (17.6,8.4);
+\node[rectangle, rounded corners=3pt, fill=blueLine, text=white,
+      font=\sffamily\footnotesize\bfseries, inner xsep=9pt, inner ysep=3.5pt, anchor=west]
+  at (-0.3,7.95) {K230 KPU INT8（nncase 2.9.0）三维多尺度张量前向与 4 引擎输出架构};
+
+% Stage 1: Input Image Slab
+\tensorcube{0.35}{2.7}{0.32}{2.2}{0.75}{blueFill}{blueLine}
+\node[tlabel=blueLine] at (0.75,1.25)
+  {\textbf{输入张量}\\[2pt]
+   $[1,3,224,224]$ \code{uint8}};
+
+% Stage 2: Early Backbone Slab ([:7])
+\tensorcube{3.0}{2.9}{0.68}{1.8}{1.05}{cyanFill}{cyanLine}
+\node[tlabel=cyanLine] at (3.55,1.25)
+  {\textbf{浅层空间张量}\\[2pt]
+   \code{[:7]} $[32, 28, 28]$};
+
+% Stage 3: Late Semantic Slab ([7:14])
+\tensorcube{6.1}{3.05}{1.05}{1.5}{1.35}{blueFill}{blueLine}
+\node[tlabel=blueLine] at (6.85,1.25)
+  {\textbf{深层语义张量}\\[2pt]
+   \code{[7:14]} $[96, 14, 14]$};
+
+% Decomposition Pool Block (placed cleanly above Stage 3 with ample gap)
+\node[tlabel=amberLine, fill=amberFill] (pool) at (7.35,6.45)
+  {\textbf{KPU 静态分解池化} · $\le 7\times7$ ($\times 2$) $\to 256$ 维};
+
+% Orthogonal Backbone Arrows (strictly horizontal/vertical, no crossing Stage 3)
+\draw[arr] (1.12,3.95) -- (2.95,3.95);
+\draw[arr] (4.30,3.95) -- (6.05,3.95);
+\draw[darr] (3.45,5.08) -- (3.45,6.45) -- (pool.west);
+\draw[darr] (6.85,5.02) -- (6.85,6.08);
+
+% Right Branch 1 (Top): Classification & Subtype/Domain Heads
+\node[branchbox=greenLine, fill=greenFill, anchor=west] (b1) at (11.15,6.45)
+  {\textbf{分支 1：全局分类与细类/域头}\\
+   \code{TriTask}: 二分类 \code{[1,2]} + 5 细类 \code{[1,5]} ($776.1\,\text{KB}$)\\
+   \code{Uni16}: 全 16 工业域 \code{[1,16]} ($779.1\,\text{KB}$ · 100\%)};
+\draw[arr] (pool.east) -- (b1.west);
+
+% Right Branch 2 (Middle): 28x28 Anomaly Heatmap
+\tensorcube{9.65}{3.15}{0.42}{1.25}{0.82}{redFill}{redLine}
+\node[branchbox=redLine, fill=white, anchor=west] (b2) at (11.15,3.78)
+  {\textbf{分支 2：空间异常能量图 (28×28)}\\
+   \code{ConvTranspose2d} $\to$ \code{[1,1,28,28]} (Pix \textbf{0.9988})\\
+   打包 \code{784\,B} Base64 $\to$ Web 3D 能量地形};
+\draw[arr] (3.55,2.85) -- (3.55,2.38) -- (8.80,2.38) -- (8.80,4.05) -- (9.60,4.05);
+\draw[arr] (7.95,3.55) -- (9.60,3.55);
+\draw[arr] (10.55,3.78) -- (b2.west);
+
+% Right Branch 3 (Bottom): PatchCore v4 Hypersphere
+\tensorcube{9.50}{0.42}{0.72}{1.12}{0.88}{amberFill}{amberLine}
+\node[branchbox=amberLine, fill=white, anchor=west] (b3) at (11.15,0.98)
+  {\textbf{分支 3：PatchCore v4 原型超球}\\
+   \code{late[3:]+proj} \code{[1,32,14,14]} ($761.8\,\text{KB}$)\\
+   16\,KB \code{128×32} 原型库 (\code{metal\_nut} .998 / \code{bottle} 1.0)};
+\draw[darr] (7.95,3.20) -- (8.80,3.20) -- (8.80,0.98) -- (9.45,0.98);
+\draw[arr] (10.75,0.98) -- (b3.west);
+
+\end{tikzpicture}
+\end{document}

@@ -1,6 +1,6 @@
-# DNK230D 端侧全栈 AI 模型套件与部署指南（v4.0 全 16 域 & 真机闭环）
+# DNK230D 端侧全栈 AI 模型套件与 3D 潜空间可视化指南（v5.0）
 
-本目录提供与 [case2_part_inspector.py](../case2_part_inspector.py) 完全匹配的 **16 域工业数据集全集下载（MVTec AD 15 类 + KolektorSDD2） → 16 域统一预训练 (`Uni16`) + 基座沉淀 (`industrial_backbone.pt`) → PatchCore v4 对比微调与对齐消融 → `nncase 2.9.0` INT8/Mix16 编译 → 真机画廊回流微调 (`finetune_custom.py`)** 全链路工具链。
+本目录提供与 [case2_part_inspector.py](../case2_part_inspector.py) 完全匹配的 **16 域工业数据集全集下载（MVTec AD 15 类 + KolektorSDD2） → 16 域统一预训练 (`Uni16`) + 基座沉淀 (`industrial_backbone.pt`) → PatchCore v4 对比微调与对齐消融 → `nncase 2.9.0` INT8/Mix16 编译 → 三维潜空间与热图导出 ([`export_3d_viz_data.py`](export_3d_viz_data.py)) → 真机画廊回流微调 (`finetune_custom.py`)** 全链路工具链。
 
 ## 端侧 `.kmodel` 套件实测总览（全部 $< 1536\,\text{KB}$ 内存安全线）
 
@@ -47,7 +47,14 @@ wsl -d Ubuntu-22.04 -- env DOTNET_ROOT=/home/cld/.dotnet DOTNET_SYSTEM_GLOBALIZA
 ```
 结果无损合并至 [eval_report.json](out/eval_report.json) 并自动同步至前端 [model_report.json](../web_showcase/frontend/public/model_report.json)。
 
-### 4. 真机画廊回流 $\rightarrow$ 产线样本微调闭环
+### 4. 导出三维高维流形、决策超球与 INT8 热图可视化数据 (v5.0)
+基于 `eval_pack_v4.zip`、`industrial_backbone.pt` 与 `out/sim_heatmaps/` 生成 WebGL 与手册 3D 图表所需的真实特征投影与 `top-5` PatchCore 超球分离坐标：
+```powershell
+uv run --python 3.10 --with torch --with torchvision --with onnxruntime --with numpy==1.26.4 --with pillow python k230d_ai/export_3d_viz_data.py
+```
+实测导出产物 `web_showcase/frontend/public/embeddings_3d.json` (`263.8 KB`) 与 `sim_heatmaps_3d.json` (`58.7 KB`)，其中 `Uni16` `371` 样本保持 **`100.0%`** 域识别率，PatchCore v4 正向分离裕度：`metal_nut` **`+1.607`**、`bottle` **`+1.463`**、`kolektor_sdd2` **`+0.200`**、`screw` **`+0.003 → +0.005`**（对比 v3 基线 **`-0.021`**）。
+
+### 5. 真机画廊回流 $\rightarrow$ 产线样本微调闭环
 1. 在上位机「图库」逐张点击 `标OK / 标NG / 排除` 并点击 **「导出真机训练集」** 生成 `datasets/custom_board/{good,ng}/`；
 2. 一键完成基于 16 域基座的增量微调与 `.kmodel` 编译：
 ```powershell

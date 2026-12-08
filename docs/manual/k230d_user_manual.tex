@@ -161,13 +161,13 @@
       量化编译器   & \code{nncase==2.9.0} + \code{nncase-kpu==2.9.0} (INT8 \code{761.8$\sim$779.1\,KB} / Mix16 \code{867.9\,KB}) \\
       开源数据集   & 16 工业域（MVTec AD 全 15 类 + \code{KolektorSDD2}：8,689 图 + 1,614 掩码） \\
       实测核心指标 & TriTask \textbf{100.0\%} (Pix \textbf{0.9988})；Uni16 16域 INT8 \textbf{92.49\%} (dom \textbf{100\%}, Pix \textbf{0.9761}) \\
-      上位机工作台 & Python HTTP / WebSocket + Vue 3（4 模型热切换 + 图库复核导出微调闭环） \\
+      上位机工作台 & Python HTTP / WebSocket + Vue 3 + Three.js WebGL（4 模型热切换 + 全栈 3D 量测与数字孪生） \\
       开源仓库地址 & \url{https://github.com/mathMing/k230d-part-inspector} \\
     \end{tabularx}
   \end{tcolorbox}
 
   \vfill
-  {\small\color{brandMuted} 文档版本：v4.0 \quad|\quad 编译日期：\today \quad|\quad 适用主板：ATK-DNK230D}\par
+  {\small\color{brandMuted} 文档版本：v5.0 \quad|\quad 编译日期：\today \quad|\quad 适用主板：ATK-DNK230D}\par
   \vspace{0.5cm}
   {\color{brandBlue}\rule{\linewidth}{2.5pt}}
 \end{titlepage}
@@ -240,20 +240,21 @@
     扩展 4 & PatchCore v4 对比微调 & 16 域原型对比 + \code{KEY0} 入库 & 免缺陷训练；\code{bottle} 1.000 / \code{metal\_nut} 0.998，支持主轴旋转对齐消融 \\
     扩展 5 & 硬件极限压榨   & \code{CHN1 RGBP888} + \code{921600\,bps} + PLC & 双通道省去缩放开销，\code{180\,ms} 投屏，\code{CMD:MODEL:*} 在线热切换 + PLC 剔除 \\
     扩展 6 & 真机闭环增量微调 & 图库人工复核 + \code{finetune\_custom.py} & 一键导出 \code{custom\_board} 挂载 16 域基座，秒级产线样本微调重编译 \\
+    扩展 7 & 全栈 3D 量测与数字孪生 & Three.js WebGL + \code{784\,B} 侧车热图 & 3D 异常能量地形/切片、2.5D 立体形貌、工位数字孪生、16 域流形与 3D 公差包络 \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-\subsection{PC 端蓝白工业可视化工作台与遥控协议}
+\subsection{PC 端蓝白工业可视化工作台与全栈 3D 量测引擎}
 
-上位机端（\code{web\_showcase/}）采用 Python 标准库多线程服务与 Vue 3 + Naive UI + ECharts 架构，提供 5 大功能页签及双向串口遥控协议：
+上位机端（\code{web\_showcase/}）采用 Python 标准库多线程服务与 Vue 3 + Naive UI + ECharts + \textbf{Three.js WebGL} 架构，在 v5.0 中全面打通 5 大功能页签与三维科学可视化：
 
 \begin{itemize}[leftmargin=2em]
-  \item \textbf{检测台（\code{LiveBenchView}）}：内置基于 HTML5 Canvas 像素管线的浏览器端仿真引擎（支持标准件、偏移旋转件、缺角、断边、超差、变形 6 种预设及任意本地图片导入与计算机摄像头接入），右侧集成``K230D 投屏与遥控''及``硬件压榨 · 进阶遥控''控制台（一键下发 \code{CMD:MODEL:tritask|uni16|custom|pcore} 实时切换四引擎、注册/清空原型库、开关 180\,ms 高速投屏、双通道 \code{RGBP888} 与 PLC IO 脉冲测试），并实时展示 \code{ai\_subtype} 与热图异常峰值。
-  \item \textbf{产线统计（\code{AnalyticsView}）}：利用 ECharts 展示实时合格率趋势、单件处理节拍折线图与缺陷原因分布环形图，支持点击异常点快速预览现场抓拍图及导出带 UTF-8 BOM 的 \code{k230d\_qc\_log.csv}（含 \code{ai\_subtype} / \code{anomaly\_score} / \code{ai\_mode} / \code{human\_label} 扩展列）。
-  \item \textbf{留证画廊（\code{GalleryView}）}：按 \code{OK / NG} 状态、来源筛选历史图片档案并展示几何特征与 AI 置信度；v4.0 新增逐张人工复核按钮（\code{标OK} / \code{标NG} / \code{排除}，持久化写入 \code{qc\_log.csv}）与工具栏``导出真机训练集''按钮，一键输出标准 \code{datasets/custom\_board/\{good,ng\}/} 闭环训练目录。
-  \item \textbf{精度评测（\code{EvalView}）}：内置 20 样本异步基准评测（100.0\% 一致率）及自定义批量上传标注图片（按文件名含 \code{ok} / \code{ng} 解析真值）评测，实时输出混淆矩阵与单件平均耗时。
-  \item \textbf{工程（\code{SystemView}）}：集中呈现端侧视觉处理流水线、系统验收指标矩阵、本地板端源码只读浏览，以及升级为\textbf{三页签（TriTask 三合一 / Uni16 16 域全集 / PatchCore v4）}的端侧 KPU 模型实测档案卡片。
+  \item \textbf{检测台（\code{LiveBenchView}）}：顶部工具条支持 \textbf{\code{2D 光学 | 3D 地形 | 2.5D 形貌 | 3D 孪生}} 四视图无缝切换。2D 光学引擎保持 20 样本 \code{100.0\%} 无头基准精度；\code{3D 地形}（\code{Surface3DViewer}）支持交互式阈值截平面、Y 向切片波形联动及 \code{nncase INT8} 五类实测热图预设；\code{2.5D 形貌} 将金属本体与红色缺损体素立体挤出并与金色基准模板轮廓比对；\code{3D 孪生}（\code{DigitalTwin3D}）联动传达带、光学视锥、主轴配准虚影、\code{ST7701} 实时纹理与 \code{GPIO42} 气阀脉冲粒子，支持点击工位组件查看硬件遥测。
+  \item \textbf{产线统计（\code{AnalyticsView}）}：在经典 ECharts 良率、节拍折线图与历史台账外，v5.0 新增 \textbf{「3D 公差包络体」（\code{ToleranceHull3D}）}，以 $(\Delta\text{Area}\%,\ \Delta C\times100,\ \text{AI Anomaly Score})$ 三维空间构建绿色透明合格包围盒，直观分离箱内良品、几何越界件与纹理破顶件（点击任意样本球即刻预览原图）。
+  \item \textbf{留证画廊（\code{GalleryView}）}：预览弹窗支持 \textbf{\code{2D 原图 | 3D 缺陷地形 | 2.5D 立体形貌}} 切换，优先加载板端回传的 \code{<part\_code>\_3d.json} 侧车热图或从存档图像动态反演三维表面场；继续提供 \code{标OK / 标NG / 排除} 人工复核与``导出真机训练集''闭环能力。
+  \item \textbf{精度评测（\code{EvalView}）}：一键运行 20 样本异步无头基准评测（通过 \code{outCtx} 隔离保证 3D 网格计算零干扰，维持 \textbf{100.0\%}，\code{TP=12, TN=8, FP=0, FN=0}），并支持自定义批量图片评测。
+  \item \textbf{工程（\code{SystemView}）}：在 3 页签模型实测档案与源码浏览器下方集成 \textbf{「3D 高维特征空间与决策超球」（\code{Manifold3DExplorer}）}，支持实时交互探索 \code{Uni16} 全 16 工业域 371 点 PCA 流形与 \code{PatchCore v4 vs v3} Cosine 距离决策超球。
 \end{itemize}
 
 网页端与 K230D 开发板之间的串口下行遥控协议如表~\ref{tab:cmd_proto} 所示。
@@ -302,6 +303,13 @@
   \label{fig:sys_arch}
 \end{figure}
 
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig_rig_3d.pdf}
+  \caption{v5.0 物理光学工位至 WebGL 3D 数字孪生工作台全栈映射架构}
+  \label{fig:rig_3d}
+\end{figure}
+
 \subsection{传统几何视觉与位姿配准算法实现}
 
 针对工业产线中常见的光照起伏、零件随机平移旋转、边缘破损及端侧帧缓存溢出风险，传统算法引擎由以下 5 个关键算子构成：
@@ -332,9 +340,18 @@
   \begin{itemize}[leftmargin=2em]
     \item \textbf{可选 \code{Sensor.CHN1 (RGBP888)} 硬件零拷贝双通道}：常规模式通过按需裁剪 ROI \code{RGB888} + \code{ai2d} 缩放兼容低内存；当发送 \code{CMD:FAST\_ON} 开启双通道模式时，ISP 硬件在通道 1（\code{CAM\_CHN\_ID\_1}）直接输出 $224\times224$ Planar RGB888 图像，直喂 KPU 免除软件裁剪与缩放开销（内存不足或传感器不兼容时自动安全回退 CHN0）。
     \item \textbf{多输出确定性张量释放与热图高亮提取}：对于 \code{TriTask} 三输出（\code{logits[1,2]}、\code{subtype\_logits[1,5]}、\code{anomaly\_map[1,1,28,28]}），在 \code{finally:} 块遍历全部输出张量释放与 \code{nn.shrink\_memory\_pool()}，同时 \code{\_extract\_heat\_boxes()} 将 $\text{sigmoid}(\text{amap}) \ge 0.45$ 的热区连通投影映射回 $640\times480$ 屏幕橙色异常定位框。
-    \item \textbf{921600\,bps 高速自适应串口与 180\,ms 预览节拍}：上位机 \code{server.py} 优先以 \code{921600\,bps} 连接 Type-C USB-CDC（遇到 CH340 等低速转接芯片自动回退 \code{115200\,bps}），支持 \code{CMD:FPS\_HIGH} 将预览图推流节拍从 $450\,\text{ms}$ 压缩至 $180\,\text{ms}$，实时回传 \code{ai\_subtype}、\code{anomaly\_score}、\code{ai\_heat\_boxes} 与 \code{ai\_mode}。
+    \item \textbf{921600\,bps 高速自适应串口与 784\,B 3D 热图侧车流}：上位机 \code{server.py} 优先以 \code{921600\,bps} 连接 Type-C USB-CDC（遇到低速芯片自动回退 \code{115200\,bps}），支持 \code{CMD:FPS\_HIGH} 将预览推流压缩至 $180\,\text{ms}$。v5.0 在板端新增 \code{\_encode\_heatmap\_b64()}，将 \code{TriTask/Uni16} $28\times28$（或 \code{PatchCore} $14\times14$）异常热图量化为 \code{uint8} 后作 Base64 打包（\code{784\,B} 原始矩阵仅 \code{$\approx 1.05\,\text{KB}$}），随留证元字段 \code{ai\_heatmap\_shape / ai\_heatmap\_b64} 一并回传；上位机将其落盘为轻量化侧车文件 \code{qc\_images/<part\_code>\_3d.json} 而不膨胀主 CSV 台账。
     \item \textbf{非阻塞工控 \code{PLCTrigger} 脉冲控制器}：针对真实产线气吹/机械手剔除需求，围绕 \code{GPIO42}（NG 剔除）、\code{GPIO43}（OK 放行）与 \code{GPIO44}（心跳反转）实现非阻塞毫秒级定时器状态机，固定输出 $80\,\text{ms}$ 电平脉冲而不阻塞视觉主循环。
   \end{itemize}
+
+\subsection{全栈三维科学可视化与物理工位数字孪生引擎}
+
+如图~\ref{fig:rig_3d} 所示，v5.0 上位机通过异步懒加载独立分包 \code{three}（\code{Three.js WebGL2}）构建四项三维可视化组件，全部遵循蓝白精密量测视觉规范并内置完备的异常处理：
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{3D 异常能量地形与 2.5D 立体形貌（\code{Surface3DViewer}）}：将工作台实时 \code{ROI} $64\times48$ 拓扑矩阵、图库 \code{\_3d.json} 侧车热图或 \code{nncase 2.9.0 INT8 Simulator} 真实热图映射到三维网格。通过统一工程伪彩映射 \code{evalEnergyColor()}（低能钴蓝 $\rightarrow$ 阈值琥珀 $\rightarrow$ 破限正红）、交互式半透明报警截平面及 \code{Y} 轴剖线实时波形，辅助定位微弱表面瑕疵；在 2.5D 模式下采用金属着色体素挤出结合金色基准模板轮廓与红色缺损凸起，直观辨识缺料几何形态。
+  \item \textbf{物理工位 3D 数字孪生（\code{DigitalTwin3D}）}：按工位物理布局搭建传送带、\code{GC2093} 光学镜头与环形补光锥、\code{DNK230D} 主板、\code{ST7701} 实时 Canvas 屏幕纹理以及 \code{GPIO42} 气动喷嘴；实时依据视觉引擎解算的 $(\Delta x, \Delta y, \theta)$ 驱动工件与主轴配准虚影联动，并在 \code{NG} 或手动测试时喷射气阀剔除粒子流。
+  \item \textbf{安全隔离与双引擎稳健保障}：\code{visionEngine.js} 严格将三维拓扑网格生成置于 \code{if (outCtx)} 交互渲染分支内部，确保 \code{EvalView} 20 样本无头基准测试实现 \textbf{0 额外算力开销} 并稳固维持 \textbf{100.0\%} 一致率；所有 Three.js 组件在 \code{onBeforeUnmount} 严格销毁几何体、材质、纹理与 \code{WebGLRenderer} 防内存泄漏，并在浏览器无 WebGL 上下文时自动降级至 \code{Canvas 2D} 等轴测回退视图。
+\end{enumerate}
 
 % ==============================================================================
 % 第 3 章：16 域工业缺陷模型训练与量化编译
@@ -401,38 +418,8 @@ MVTec AD 同步完成: 图像总计 8689 张, 像素级掩码 1614 张
 
 \begin{figure}[htbp]
   \centering
-  \resizebox{\linewidth}{!}{%
-  \begin{tikzpicture}[
-    node distance=0.45cm and 0.65cm,
-    every node/.style={font=\sffamily\footnotesize},
-    nblock/.style={draw=brandBlue, fill=white, rounded corners=2pt, minimum height=0.92cm, align=center, line width=0.8pt, inner sep=6pt},
-    branch/.style={draw=brandBlue, fill=panelBg, rounded corners=2pt, minimum height=1.55cm, text width=3.45cm, align=center, line width=0.8pt, inner sep=6pt},
-    aux/.style={draw=warnAmber, fill=warnBg, dashed, rounded corners=2pt, minimum height=1.35cm, text width=3.2cm, align=center, line width=0.8pt, inner sep=5pt},
-    kblock/.style={draw=okGreen, fill=okBg, rounded corners=2pt, minimum height=1.35cm, text width=3.2cm, align=center, line width=0.9pt, inner sep=5pt},
-    arr/.style={-{Stealth[length=2.1mm]}, thick, color=brandBlue},
-    darr/.style={-{Stealth[length=2.1mm]}, thick, dashed, color=warnAmber}
-  ]
-    \node[nblock, text width=2.2cm] (in) {\textbf{输入张量}\\$[1,3,224,224]$\\\code{uint8 RGB}};
-    \node[nblock, right=0.5cm of in, text width=2.55cm] (norm) {\textbf{静态预处理}\\ \code{nncase} $\div 255$\\KPU 硬件预处理};
-    \node[branch, right=0.6cm of norm, yshift=1.35cm] (early) {\textbf{早期浅层 \code{[:7]}}\\特征 $32\times28\times28$\\分解池化 $\rightarrow$ 64 维\\同时馈入定位头};
-    \node[branch, right=0.6cm of norm, yshift=-1.35cm] (late) {\textbf{深层语义 \code{[7:14]}}\\特征 $96\times14\times14$\\$2\times$ 转置卷积上采样\\与全局池化 $\rightarrow$ 192 维};
-    \node[nblock, right=4.95cm of norm, yshift=0.95cm, text width=2.0cm] (cat) {\textbf{特征拼接}\\256 维向量\\(\code{Drop 0.25})};
-    \node[kblock, right=0.55cm of cat, yshift=0.75cm, minimum height=0.95cm] (head) {\textbf{1. 二分类头}\\ \code{logits [1, 2]}};
-    \node[kblock, right=0.55cm of cat, yshift=-0.75cm, minimum height=0.95cm] (auxh) {\textbf{2. 5 细类诊断头}\\ \code{subtype [1, 5]}};
-    \node[kblock, below=1.15cm of cat, xshift=1.85cm, minimum height=1.1cm] (seg) {\textbf{3. 像素级定位头}\\Concat $64\rightarrow32\rightarrow1$\\输出 \code{anomaly\_map [1,1,28,28]}};
-
-    \draw[arr] (in) -- (norm);
-    \draw[arr] (norm.east) |- (early.west);
-    \draw[arr] (early.south) -- (late.north);
-    \draw[arr] (early.east) -| ([xshift=-0.25cm]cat.west) -- (cat.west);
-    \draw[arr] (late.east) -| ([xshift=-0.25cm]cat.west) -- (cat.west);
-    \draw[arr] (cat.east) |- (head.west);
-    \draw[arr] (cat.east) |- (auxh.west);
-    \draw[darr] (early.east) -- ++(0.35cm,0) |- ([yshift=6pt]seg.west);
-    \draw[darr] (late.east) -- ++(0.35cm,0) |- ([yshift=-6pt]seg.west);
-  \end{tikzpicture}%
-  }
-  \caption{\code{MobileNetV2TriTask} 单次前向三输出架构与 K230 KPU 静态算子分解设计}
+  \includegraphics[width=\linewidth]{fig_net_3d.pdf}
+  \caption{K230 KPU INT8 三维多尺度张量前向与四引擎（TriTask / Uni16 / CustomFT / PatchCore v4）架构}
   \label{fig:net_arch}
 \end{figure}
 
@@ -481,6 +468,13 @@ MVTec AD 同步完成: 图像总计 8689 张, 像素级掩码 1614 张
 
 \begin{figure}[htbp]
   \centering
+  \includegraphics[width=\linewidth]{fig_3d_heatmaps.pdf}
+  \caption{nncase 2.9.0 INT8 实测五类样本 28$\times$28 三维异常能量地形及 $z=0.45$ 报警阈值截平面}
+  \label{fig:3d_heatmaps}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
   \includegraphics[width=\linewidth]{fig_training_curves.pdf}
   \caption{三代基线训练损失收敛曲线及 \code{MobileNetV2MultiScale} 在 Colab 上的留出验证集演进}
   \label{fig:train_curves}
@@ -523,6 +517,15 @@ MVTec AD 同步完成: 图像总计 8689 张, 像素级掩码 1614 张
   \includegraphics[width=\linewidth]{fig_patchcore_zeroshot.pdf}
   \caption{PatchCore v4 度量对比强化（761.83\,KB · 16\,KB 原型库）跨 6 测试域及 \code{screw} 主轴旋转对齐消融}
   \label{fig:patchcore}
+\end{figure}
+
+如图~\ref{fig:3d_manifold} 所示，将 \code{eval\_pack\_v4.zip} 经 \code{export\_3d\_viz\_data.py} 提取高维潜空间坐标后可见：一方面 \code{Uni16} 在三维 PCA 流形中仍使 16 类工业工件自然分簇且保持 \textbf{100.0\%} 域判别率；另一方面以每图 \code{top-5} Patch Cosine 距离构建原型超球时，v4 相较 v3 建立了显著的正向分离裕度（\code{metal\_nut +1.607}、\code{bottle +1.463}、\code{kolektor\_sdd2 +0.200}、\code{screw +0.003 -> +0.005} vs v3 \code{-0.021} 负分离）。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{fig_3d_manifold.pdf}
+  \caption{Uni16 全 16 域三维特征流形（371 样本，100.0\% 域准确率）与 PatchCore v4 vs v3 决策超球对比}
+  \label{fig:3d_manifold}
 \end{figure}
 
 \subsection{训练与量化过程真实终端实录}

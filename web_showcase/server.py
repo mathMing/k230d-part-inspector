@@ -194,24 +194,24 @@ def _make_svg_snapshot(part_code, status, reason, defect_box=None, seg_cnt=6):
 
 
 def seed_initial_demo_data():
-    """初始化 6 条示范流水数据，确保首次打开即呈现完整图表与留证画廊。"""
+    """初始化 6 条示范流水数据，确保首次打开即呈现完整图表、3D 联合公差包络与留证画廊。"""
     samples = [
-        (1, "P00001", "2026-12-03 14:20:11", "OK", "PASS", 31820, 742, 0.726, 1.27, 8, 0, 38.4, None),
-        (2, "P00002", "2026-12-03 14:20:45", "NG", "DEFECT_LOC", 28940, 788, 0.585, 1.28, 7, 1, 41.2, (240, 110, 56, 56)),
-        (3, "P00003", "2026-12-03 14:21:18", "OK", "PASS", 31650, 738, 0.730, 1.28, 8, 0, 37.9, None),
-        (4, "P00004", "2026-12-03 14:22:03", "NG", "EDGE_NG", 31120, 765, 0.668, 1.29, 5, 0, 42.6, None),
-        (5, "P00005", "2026-12-03 14:22:39", "NG", "AREA_NG", 19450, 564, 0.768, 1.26, 8, 0, 39.1, None),
-        (6, "P00006", "2026-12-03 14:23:12", "OK", "PASS", 31910, 745, 0.722, 1.27, 8, 0, 36.8, None),
+        (1, "P00001", "2026-12-03 14:20:11", "OK", "PASS", 31820, 742, 0.726, 1.27, 8, 0, 38.4, None, "AI_PASS", "good", 0.06),
+        (2, "P00002", "2026-12-03 14:20:45", "NG", "DEFECT_LOC", 28940, 788, 0.585, 1.28, 7, 1, 41.2, (240, 110, 56, 56), "AI_NG", "bent", 0.84),
+        (3, "P00003", "2026-12-03 14:21:18", "OK", "PASS", 31650, 738, 0.730, 1.28, 8, 0, 37.9, None, "AI_PASS", "good", 0.11),
+        (4, "P00004", "2026-12-03 14:22:03", "NG", "EDGE_NG", 31120, 765, 0.668, 1.29, 5, 0, 42.6, None, "AI_NG", "scratch", 0.89),
+        (5, "P00005", "2026-12-03 14:22:39", "NG", "AREA_NG", 19450, 564, 0.768, 1.26, 8, 0, 39.1, None, "GEO_ONLY", "", 0.21),
+        (6, "P00006", "2026-12-03 14:23:12", "OK", "PASS", 31910, 745, 0.722, 1.27, 8, 0, 36.8, None, "AI_PASS", "good", 0.14),
     ]
     with open(CSV_PATH, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(CSV_HEADERS)
-        for sid, code, ts, st, rsn, area, perim, circ, asp, segs, defs, cyc, dbox in samples:
+        for sid, code, ts, st, rsn, area, perim, circ, asp, segs, defs, cyc, dbox, ai_lbl, ai_sub, asc in samples:
             img_name = f"{code}_{st}.svg"
             svg_content = _make_svg_snapshot(code, st, rsn, dbox, segs)
             with open(os.path.join(IMAGES_DIR, img_name), "w", encoding="utf-8") as imgf:
                 imgf.write(svg_content)
-            writer.writerow([sid, code, ts, st, rsn, area, perim, circ, asp, segs, defs, cyc, img_name, "demo", 0, 0, 0.0, "GEO_ONLY", 0.0, "", 0.0, "tritask", ""])
+            writer.writerow([sid, code, ts, st, rsn, area, perim, circ, asp, segs, defs, cyc, img_name, "demo", 0, 0, 0.0, ai_lbl, round(1.0 - asc if st == "OK" else asc, 3), ai_sub, asc, "tritask", ""])
 
 
 def read_records():
@@ -223,11 +223,18 @@ def read_records():
             for row in reader:
                 try:
                     sid = int(row.get("seq_id", 0))
+                    part_code = row.get("part_code", "")
                     img_file = row.get("image_file", "")
+                    hm_3d_file = f"{part_code}_3d.json"
+                    hm_3d_url = (
+                        f"/qc_images/{hm_3d_file}"
+                        if part_code and os.path.isfile(os.path.join(IMAGES_DIR, hm_3d_file))
+                        else ""
+                    )
                     records.append({
                         "id": sid,
                         "seq_id": sid,
-                        "part_code": row.get("part_code", ""),
+                        "part_code": part_code,
                         "timestamp": row.get("timestamp", ""),
                         "status": row.get("status", "OK"),
                         "reason": row.get("reason", "PASS"),
@@ -240,6 +247,7 @@ def read_records():
                         "cycle_ms": float(row.get("cycle_ms", 0)),
                         "image_file": img_file,
                         "image_url": f"/qc_images/{img_file}" if img_file else "",
+                        "heatmap_3d_url": hm_3d_url,
                         "source": row.get("source", "demo"),
                         "pose_dx": int(float(row.get("pose_dx") or 0)),
                         "pose_dy": int(float(row.get("pose_dy") or 0)),
@@ -317,6 +325,26 @@ def append_archive_record(payload):
         with open(CSV_PATH, "a", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
             writer.writerow([row_dict[k] for k in CSV_HEADERS])
+
+        hm_b64 = str(payload.get("ai_heatmap_b64", "") or "").strip()
+        hm_shape = payload.get("ai_heatmap_shape") or []
+        if hm_b64:
+            try:
+                sidecar_path = os.path.join(IMAGES_DIR, f"{part_code}_3d.json")
+                with open(sidecar_path, "w", encoding="utf-8") as sf:
+                    json.dump({
+                        "part_code": part_code,
+                        "shape": hm_shape if len(hm_shape) == 2 else [28, 28],
+                        "b64": hm_b64,
+                        "ai_mode": row_dict["ai_mode"],
+                        "ai_subtype": row_dict["ai_subtype"],
+                        "anomaly_score": row_dict["anomaly_score"],
+                    }, sf, ensure_ascii=False)
+                row_dict["heatmap_3d_url"] = f"/qc_images/{part_code}_3d.json"
+            except Exception:
+                row_dict["heatmap_3d_url"] = ""
+        else:
+            row_dict["heatmap_3d_url"] = ""
 
         return row_dict
 
@@ -748,6 +776,8 @@ class BoardStreamReceiver:
                 "ai_subtype": meta.get("ai_subtype", ""),
                 "anomaly_score": meta.get("anomaly_score", 0.0),
                 "ai_mode": meta.get("ai_mode", "tritask"),
+                "ai_heatmap_shape": meta.get("ai_heatmap_shape", []),
+                "ai_heatmap_b64": meta.get("ai_heatmap_b64", ""),
             })
             with self.lock:
                 self.rx_count += 1

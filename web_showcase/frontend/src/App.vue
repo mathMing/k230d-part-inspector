@@ -132,6 +132,18 @@ const themeOverrides = {
     borderHover: "1px solid #93aee0",
     textColor: "#1e293b",
     textColorHover: "#1d4ed8",
+    colorPrimary: "#1d4ed8",
+    colorHoverPrimary: "#1e40af",
+    colorPressedPrimary: "#1e3a8a",
+    colorFocusPrimary: "#1d4ed8",
+    borderPrimary: "1px solid #1d4ed8",
+    borderHoverPrimary: "1px solid #1e40af",
+    borderPressedPrimary: "1px solid #1e3a8a",
+    borderFocusPrimary: "1px solid #1d4ed8",
+    textColorPrimary: "#ffffff",
+    textColorHoverPrimary: "#ffffff",
+    textColorPressedPrimary: "#ffffff",
+    textColorFocusPrimary: "#ffffff",
   },
 };
 

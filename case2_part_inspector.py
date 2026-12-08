@@ -148,6 +148,8 @@ class HostStreamArchive:
             "anomaly_score": round(float(metrics.get("anomaly_score", 0.0)), 3),
             "ai_mode": str(metrics.get("ai_mode", "TRITASK")),
             "ai_heat_boxes": metrics.get("ai_heat_boxes", []),
+            "ai_heatmap_shape": metrics.get("ai_heatmap_shape", []),
+            "ai_heatmap_b64": str(metrics.get("ai_heatmap_b64", "")),
         }
 
         b64_str = ""
@@ -618,6 +620,24 @@ class KPUHybridClassifier:
                     return boxes, max_score
         return boxes, max_score
 
+    def _encode_heatmap_b64(self, grid_2d, gh, gw):
+        """将 float 异常热图量化为 uint8 字节并转 Base64 (28x28 仅 784 B)，供 PC 3D 地形渲染。"""
+        try:
+            buf = bytearray(gh * gw)
+            idx = 0
+            for r in range(gh):
+                for c in range(gw):
+                    v = float(grid_2d[r, c])
+                    if v < 0.0:
+                        v = 0.0
+                    elif v > 1.0:
+                        v = 1.0
+                    buf[idx] = int(v * 255.0 + 0.5)
+                    idx += 1
+            return ubinascii.b2a_base64(buf).decode("ascii").replace("\n", "").replace("\r", "")
+        except Exception:
+            return ""
+
     def _norm_patch_vecs(self, feat_3d):
         np = self.np
         c, h, w = feat_3d.shape
@@ -670,6 +690,7 @@ class KPUHybridClassifier:
             "ai_ok": True, "ai_label": "GEO_ONLY", "ai_subtype": "NONE",
             "ai_conf": 0.0, "anomaly_score": 0.0, "ai_ms": 0.0,
             "ai_mode": self.mode, "heat_boxes": [],
+            "heatmap_shape": [], "heatmap_b64": "",
         }
         if not (self.ready and self.enabled) or small_gray is None:
             return empty
@@ -698,7 +719,9 @@ class KPUHybridClassifier:
                 dists = 1.0 - np.max(sim, axis=1)
                 sorted_d = np.sort(dists)
                 top_score = float(np.mean(sorted_d[-5:])) if sorted_d.size >= 5 else float(np.max(dists))
-                heat_boxes, _ = self._extract_heat_boxes(dists.reshape((gh, gw)), roi_full, CONFIG["pcore_thresh"], gh, gw)
+                dists_2d = dists.reshape((gh, gw))
+                heat_boxes, _ = self._extract_heat_boxes(dists_2d, roi_full, CONFIG["pcore_thresh"], gh, gw)
+                hm_b64 = self._encode_heatmap_b64(dists_2d, gh, gw)
                 ai_ok = top_score < CONFIG["pcore_thresh"]
                 return {
                     "ai_ok": ai_ok,
@@ -709,6 +732,8 @@ class KPUHybridClassifier:
                     "ai_ms": float(time.ticks_diff(time.ticks_ms(), t0)),
                     "ai_mode": "PATCHCORE",
                     "heat_boxes": heat_boxes,
+                    "heatmap_shape": [gh, gw],
+                    "heatmap_b64": hm_b64,
                 }
 
             out0 = self.kpu.get_output_tensor(0)
@@ -730,6 +755,8 @@ class KPUHybridClassifier:
             ai_subtype = "GOOD" if ai_ok else "NG"
             anomaly_score = ng_prob
             heat_boxes = []
+            heatmap_shape = []
+            heatmap_b64 = ""
 
             n_out = self.kpu.outputs_size() if hasattr(self.kpu, "outputs_size") else 1
             if n_out >= 3:
@@ -756,6 +783,8 @@ class KPUHybridClassifier:
                 raw_2d = raw_map.reshape((mh, mw))
                 prob_2d = 1.0 / (1.0 + np.exp(-np.clip(raw_2d, -12.0, 12.0)))
                 heat_boxes, max_map_v = self._extract_heat_boxes(prob_2d, roi_full, CONFIG["ai_map_thresh"], mh, mw)
+                heatmap_shape = [mh, mw]
+                heatmap_b64 = self._encode_heatmap_b64(prob_2d, mh, mw)
                 anomaly_score = max_map_v
 
             return {
@@ -764,6 +793,8 @@ class KPUHybridClassifier:
                 "ai_ms": float(time.ticks_diff(time.ticks_ms(), t0)),
                 "ai_mode": self.active_model_key.upper() if n_out >= 3 else "BINARY",
                 "heat_boxes": heat_boxes,
+                "heatmap_shape": heatmap_shape,
+                "heatmap_b64": heatmap_b64,
             }
         except Exception:
             empty["ai_label"] = "AI_SKIP"
@@ -1241,6 +1272,7 @@ def main():
         "ai_ok": True, "ai_label": "GEO_ONLY", "ai_subtype": "NONE",
         "ai_conf": 0.0, "anomaly_score": 0.0, "ai_ms": 0.0,
         "ai_mode": ai_engine.mode, "heat_boxes": [],
+        "heatmap_shape": [], "heatmap_b64": "",
     }
     last_code = "NONE"
     last_ng_save_ms = 0
@@ -1337,6 +1369,7 @@ def main():
                     "ai_ok": True, "ai_label": "GEO_ONLY", "ai_subtype": "NONE",
                     "ai_conf": 0.0, "anomaly_score": 0.0, "ai_ms": 0.0,
                     "ai_mode": ai_engine.mode, "heat_boxes": [],
+                    "heatmap_shape": [], "heatmap_b64": "",
                 }
 
             overlay_canny_from_small(raw_img, small_gray)
@@ -1494,6 +1527,8 @@ def main():
                 "anomaly_score": anomaly_score,
                 "ai_mode": ai_mode,
                 "ai_heat_boxes": ai_heat_boxes,
+                "ai_heatmap_shape": ai_cache.get("heatmap_shape", []),
+                "ai_heatmap_b64": str(ai_cache.get("heatmap_b64", "")),
             }
 
             overlay_results(

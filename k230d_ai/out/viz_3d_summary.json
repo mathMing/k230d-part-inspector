@@ -1,0 +1,65 @@
+{
+  "uni16_num_points": 371,
+  "uni16_explained_variance": [
+    0.1657,
+    0.1115,
+    0.0835
+  ],
+  "patchcore_sphere_stats": {
+    "v4_metal_nut": {
+      "bank_protos": 128,
+      "normal_mean_r": 0.0109,
+      "normal_p95_r": 0.0302,
+      "defect_mean_r": 1.6182,
+      "defect_p95_r": 1.7766,
+      "margin": 1.6073
+    },
+    "v4_bottle": {
+      "bank_protos": 128,
+      "normal_mean_r": 0.0655,
+      "normal_p95_r": 0.4809,
+      "defect_mean_r": 1.5289,
+      "defect_p95_r": 1.608,
+      "margin": 1.4634
+    },
+    "v4_kolektor_sdd2": {
+      "bank_protos": 128,
+      "normal_mean_r": 0.0263,
+      "normal_p95_r": 0.0945,
+      "defect_mean_r": 0.2259,
+      "defect_p95_r": 0.3221,
+      "margin": 0.1996
+    },
+    "v4_screw": {
+      "bank_protos": 128,
+      "normal_mean_r": 0.0225,
+      "normal_p95_r": 0.0308,
+      "defect_mean_r": 0.0253,
+      "defect_p95_r": 0.038,
+      "margin": 0.0027
+    },
+    "v4_screw_aligned": {
+      "bank_protos": 128,
+      "normal_mean_r": 0.0427,
+      "normal_p95_r": 0.0643,
+      "defect_mean_r": 0.0478,
+      "defect_p95_r": 0.0648,
+      "margin": 0.0052
+    },
+    "v3_screw": {
+      "bank_protos": 128,
+      "normal_mean_r": 0.4953,
+      "normal_p95_r": 0.6261,
+      "defect_mean_r": 0.4747,
+      "defect_p95_r": 0.5925,
+      "margin": -0.0206
+    }
+  },
+  "sim_heatmaps_peaks": {
+    "bent": 1.0,
+    "color": 1.0,
+    "flip": 1.0,
+    "good": 0.0264,
+    "scratch": 1.0
+  }
+}

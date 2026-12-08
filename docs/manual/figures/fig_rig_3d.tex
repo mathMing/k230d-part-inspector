@@ -1,0 +1,155 @@
+% Core Claim: Isometric 3D optical inspection station maps physical camera FOV, workpiece pose (dx, dy, theta), and GPIO42 air-jet directly to the PC Three.js digital twin.
+% Archetype & Tier: Isometric Hardware-to-Digital-Twin Station Diagram | Medium | Print width 15.5cm
+\documentclass[tikz,border=14pt]{standalone}
+\usepackage{xcolor,tikz,amsmath,amssymb}
+
+\usepackage[UTF8,fontset=none]{ctex}
+\IfFontExistsTF{Helvetica Neue}{\setsansfont{Helvetica Neue}\setmainfont{Helvetica Neue}}{%
+  \IfFontExistsTF{Arial}{\setsansfont{Arial}\setmainfont{Arial}}{%
+    \IfFontExistsTF{Liberation Sans}{\setsansfont{Liberation Sans}\setmainfont{Liberation Sans}}{%
+      \IfFontExistsTF{DejaVu Sans}{\setsansfont{DejaVu Sans}\setmainfont{DejaVu Sans}}{}}}}
+\IfFontExistsTF{PingFang SC}{\setCJKmainfont{PingFang SC}\setCJKsansfont{PingFang SC}}{%
+  \IfFontExistsTF{Microsoft YaHei}{\setCJKmainfont{Microsoft YaHei}\setCJKsansfont{Microsoft YaHei}}{%
+    \IfFontExistsTF{FandolHei}{\setCJKmainfont{FandolHei}\setCJKsansfont{FandolHei}}{}}}
+
+\usetikzlibrary{arrows.meta,positioning,backgrounds,calc,fit}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\definecolor{inkMain}{HTML}{0F172A}
+\definecolor{inkSub}{HTML}{334155}
+\definecolor{blueLine}{HTML}{1D4ED8}
+\definecolor{blueFill}{HTML}{DBEAFE}
+\definecolor{blueBg}{HTML}{F4F7FC}
+\definecolor{cyanLine}{HTML}{0284C7}
+\definecolor{cyanFill}{HTML}{E0F2FE}
+\definecolor{amberLine}{HTML}{D97706}
+\definecolor{amberFill}{HTML}{FEF3C7}
+\definecolor{redLine}{HTML}{DC2626}
+\definecolor{redFill}{HTML}{FEE2E2}
+\definecolor{slateDark}{HTML}{334155}
+\definecolor{slateMid}{HTML}{64748B}
+\definecolor{slateLight}{HTML}{E2E8F0}
+\definecolor{greenLine}{HTML}{059669}
+\definecolor{greenFill}{HTML}{D1FAE5}
+
+\tikzset{
+  callout/.style={
+    rectangle, rounded corners=3pt, draw=#1, fill=white,
+    line width=0.8pt, align=left, inner xsep=7pt, inner ysep=5pt,
+    font=\sffamily\footnotesize, text=inkMain
+  },
+  stagepill/.style={
+    rectangle, rounded corners=3pt, fill=#1, text=white,
+    font=\sffamily\footnotesize\bfseries, inner xsep=8pt, inner ysep=3.5pt
+  },
+  arr/.style={-{Stealth[length=2.2mm]}, thick, color=blueLine},
+  jetarr/.style={-{Stealth[length=2.2mm]}, thick, dashed, color=cyanLine}
+}
+
+\begin{document}
+\begin{tikzpicture}[x=1cm, y=1cm]
+
+% --- Left: Isometric Optical Station ---
+\begin{scope}[shift={(0,0)}]
+  \draw[rounded corners=5pt, fill=blueBg, draw=blueLine!45, line width=0.9pt]
+    (-0.5,-0.9) rectangle (9.8,7.6);
+  \node[stagepill=blueLine, anchor=west] at (-0.15,7.22) {A. 物理视觉检测工位（正点原子 DNK230D + GC2093 + PLC 气阀）};
+
+  % Conveyor isometric slab
+  \fill[slateMid!35] (1.0,1.2) -- (5.6,0.55) -- (7.0,1.80) -- (2.4,2.45) -- cycle;
+  \fill[slateDark] (1.0,1.2) -- (5.6,0.55) -- (5.6,0.22) -- (1.0,0.87) -- cycle;
+  \fill[slateMid] (5.6,0.55) -- (7.0,1.80) -- (7.0,1.47) -- (5.6,0.22) -- cycle;
+  \draw[inkSub, line width=0.75pt] (1.0,1.2) -- (5.6,0.55) -- (7.0,1.80) -- (2.4,2.45) -- cycle;
+
+  % Belt cleats
+  \foreach \k in {0.2,0.4,0.6,0.8}{
+    \draw[white!75!slateLight, line width=0.7pt]
+      ($(1.0,1.2)!\k!(5.6,0.55)$) -- ($(2.4,2.45)!\k!(7.0,1.80)$);
+  }
+
+  % Ghost alignment silhouette + metallic workpiece
+  \draw[amberLine, line width=1.1pt, dashed] (4.05,1.50) ellipse (0.64cm and 0.32cm);
+  \fill[slateLight] (4.15,1.56) ellipse (0.54cm and 0.26cm);
+  \draw[inkSub, line width=0.9pt] (4.15,1.56) ellipse (0.54cm and 0.26cm);
+  \fill[amberLine] (4.15,1.56) circle (1.8pt);
+  \draw[amberLine, thick, ->] (4.15,1.56) -- (4.82,1.72);
+
+  % Gantry columns + crossbeam
+  \fill[slateMid!60] (1.85,2.28) rectangle (2.12,5.35);
+  \fill[slateMid!60] (5.85,1.72) rectangle (6.12,4.85);
+  \draw[inkSub, line width=0.7pt] (1.85,2.28) rectangle (2.12,5.35);
+  \draw[inkSub, line width=0.7pt] (5.85,1.72) rectangle (6.12,4.85);
+  \fill[slateLight] (1.80,5.22) -- (6.18,4.68) -- (6.18,5.00) -- (1.80,5.54) -- cycle;
+  \draw[inkSub, line width=0.8pt] (1.80,5.22) -- (6.18,4.68) -- (6.18,5.00) -- (1.80,5.54) -- cycle;
+
+  % GC2093 camera + LED ring light + FOV frustum
+  \fill[inkMain] (3.70,4.52) rectangle (4.42,5.05);
+  \draw[cyanLine, line width=1.4pt, fill=cyanFill] (4.06,4.42) ellipse (0.50cm and 0.15cm);
+  \fill[cyanFill, opacity=0.28] (3.56,4.42) -- (4.56,4.42) -- (5.35,1.60) -- (2.82,1.66) -- cycle;
+  \draw[cyanLine, dashed, line width=0.85pt] (3.56,4.42) -- (2.82,1.66);
+  \draw[cyanLine, dashed, line width=0.85pt] (4.56,4.42) -- (5.35,1.60);
+
+  % ST7701 HUD & DNK230D Core Board as proper fit boxes (never overflow)
+  \node[callout=inkMain, fill=inkMain, text=white, align=center, minimum width=2.75cm, inner ysep=6pt]
+    (stlcd) at (8.05,5.15)
+    {{\color{greenFill}\bfseries ST7701 HUD: OK / NG}\\
+     \scriptsize Canny + LSD + 28×28 热图};
+
+  \node[callout=blueLine, fill=blueLine, text=white, align=center, minimum width=2.75cm, inner ysep=6pt]
+    (dnkpcb) at (8.05,3.25)
+    {\textbf{DNK230D 核心板}\\
+     \scriptsize KPU INT8 · 128\,MB DDR3L};
+
+  % GPIO42 Air-Jet nozzle
+  \fill[cyanLine] (3.92,0.56) rectangle (4.38,0.96);
+  \draw[jetarr] (4.15,0.96) -- (4.15,1.42);
+
+  % Clean outside callout labels with flush border connections
+  \node[callout=cyanLine, anchor=west] (c_cam) at (-0.15,6.32)
+    {\textbf{GC2093 + 环形补光} · CH0 RGB565 + CH1 RGB888};
+  \draw[cyanLine, line width=0.8pt] ([xshift=3.45cm]c_cam.south west) -- (3.85,5.05);
+
+  \node[callout=amberLine, anchor=west] (c_part) at (-0.15,3.60)
+    {\textbf{主轴位姿映射}\\$(\Delta x, \Delta y, \theta)$ 配准};
+  \draw[amberLine, line width=0.8pt] (c_part.south) -- (3.55,1.62);
+
+  \node[callout=redLine, anchor=west] (c_jet) at (-0.15,-0.25)
+    {\textbf{GPIO42 气阀 / IO43·44} · NG $80\,\text{ms}$ 非阻塞剔除};
+  \draw[redLine, line width=0.8pt] ([xshift=3.55cm]c_jet.north west) -- (3.92,0.70);
+\end{scope}
+
+% --- Middle Link: USB-CDC Bidirectional Serial ---
+\node[callout=blueLine, align=center, fill=blueFill, inner xsep=8pt, inner ysep=7pt] (usb) at (11.75,3.35)
+  {\textbf{USB Type-C}\\921600\,bps 双工\\[3pt]
+   \scriptsize 180\,ms 预览 · 位姿\\
+   \scriptsize 784\,B Base64 热图\\
+   \scriptsize $\longleftarrow$ \code{CMD:MODEL / PLC}};
+\draw[arr] (dnkpcb.east) -- (usb.west);
+
+% --- Right: PC WebGL Digital Twin Workbench ---
+\begin{scope}[shift={(13.75,0)}]
+  \draw[rounded corners=5pt, fill=blueBg, draw=blueLine!45, line width=0.9pt]
+    (-0.25,-0.9) rectangle (5.15,7.6);
+  \node[stagepill=cyanLine, anchor=west] at (0.05,7.22) {B. WebGL 3D 数字孪生工作台};
+
+  \node[callout=blueLine, text width=4.45cm, anchor=north west] (w1) at (0.10,6.65)
+    {\textbf{P0: 3D 能量地形 / 2.5D 形貌}\\
+     解码 \code{\_3d.json} $28\times28$ 热图 + 阈值截面};
+
+  \node[callout=cyanLine, text width=4.45cm, anchor=north west] (w2) at (0.10,4.85)
+    {\textbf{P1: 工位 3D 数字孪生场景}\\
+     传送带 + FOV + ST7701 + 气阀脉冲};
+
+  \node[callout=greenLine, text width=4.45cm, anchor=north west] (w3) at (0.10,3.05)
+    {\textbf{P2: 16 域流形 \& 公差包络体}\\
+     Uni16 PCA + PatchCore + 3D 公差盒};
+
+  \node[callout=amberLine, text width=4.45cm, anchor=north west] (w4) at (0.10,1.25)
+    {\textbf{双引擎稳健与基准零干扰}\\
+     WebGL2 + Canvas 2D · 基准保持 100.0\%};
+\end{scope}
+
+\draw[arr] (usb.east) -- (13.50,3.35);
+
+\end{tikzpicture}
+\end{document}

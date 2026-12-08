@@ -81,16 +81,40 @@
       </div>
     </div>
 
-    <n-modal v-model:show="previewOpen" preset="card" :title="previewTitle" style="width: 720px">
-      <img v-if="previewSrc" :src="previewSrc" class="modal-img" alt="大图预览" />
+    <n-modal v-model:show="previewOpen" preset="card" :title="previewTitle" style="width: 820px">
+      <div class="modal-tabs">
+        <button type="button" class="mtab-btn" :class="{ active: modalTab === '2d' }" @click="modalTab = '2d'">2D 原图</button>
+        <button type="button" class="mtab-btn" :class="{ active: modalTab === 'terrain' }" @click="modalTab = 'terrain'">3D 缺陷地形</button>
+        <button type="button" class="mtab-btn" :class="{ active: modalTab === 'relief' }" @click="modalTab = 'relief'">2.5D 立体形貌</button>
+      </div>
+      <img
+        v-if="previewSrc"
+        v-show="modalTab === '2d'"
+        ref="modalImgRef"
+        :src="previewSrc"
+        class="modal-img"
+        alt="大图预览"
+        @load="onModalImgLoad"
+      />
+      <Surface3DViewer
+        v-if="modalTab === 'terrain' || modalTab === 'relief'"
+        :mode="modalTab"
+        :viz3d="modalViz3d"
+        :board-heatmap-url="previewItem?.heatmap_3d_url || ''"
+        :status="previewItem?.status || 'OK'"
+        :reason="previewItem?.reason || 'PASS'"
+      />
     </n-modal>
   </div>
 </template>
 
 <script setup>
-import { computed, ref } from "vue";
+import { computed, defineAsyncComponent, ref } from "vue";
 import { NButton, NModal, useMessage } from "naive-ui";
 import { inspectorApi } from "../api/inspector";
+import { extractViz3dFromImageElement } from "../utils/visionEngine";
+
+const Surface3DViewer = defineAsyncComponent(() => import("../components/Surface3DViewer.vue"));
 
 const props = defineProps({
   records: { type: Array, default: () => [] },
@@ -102,6 +126,10 @@ const filter = ref("ALL");
 const previewOpen = ref(false);
 const previewSrc = ref("");
 const previewTitle = ref("");
+const previewItem = ref(null);
+const modalTab = ref("2d");
+const modalViz3d = ref(null);
+const modalImgRef = ref(null);
 const exportingDataset = ref(false);
 
 const reviewedCount = computed(
@@ -170,10 +198,19 @@ const filteredRecords = computed(() => {
   return props.records.filter((r) => r.status === filter.value);
 });
 
+function onModalImgLoad() {
+  if (modalImgRef.value) {
+    modalViz3d.value = extractViz3dFromImageElement(modalImgRef.value);
+  }
+}
+
 function openPreview(item) {
   if (!item.image_url && !item.image_data) return;
+  previewItem.value = item;
   previewSrc.value = item.image_url || item.image_data;
   previewTitle.value = `${item.timestamp || ""} · ${item.status} [${item.reason || "PASS"}]`;
+  modalTab.value = "2d";
+  modalViz3d.value = null;
   previewOpen.value = true;
 }
 </script>
@@ -428,5 +465,36 @@ function openPreview(item) {
   background: #475569;
   border-color: #475569;
   color: #ffffff;
+}
+
+.modal-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.mtab-btn {
+  height: 26px;
+  padding: 0 11px;
+  border: 1px solid #cbd7ea;
+  border-radius: 2px;
+  background: #f4f7fc;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mtab-btn.active {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+.modal-img {
+  width: 100%;
+  border-radius: 2px;
+  border: 1px solid #d5dfee;
+  display: block;
 }
 </style>

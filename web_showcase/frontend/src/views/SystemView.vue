@@ -218,6 +218,8 @@
           尚未检测到端侧模型评测报告，请先执行训练与 .kmodel 编译流水线。
         </div>
 
+        <Manifold3DExplorer />
+
         <div class="pane-head subhead">
           <span class="pane-title">系统工程验收指标矩阵</span>
           <span class="pane-meta">{{ ACCEPTANCE_CHECKS.length }} 项核验通过</span>
@@ -244,9 +246,11 @@
 </template>
 
 <script setup>
-import { computed, ref } from "vue";
+import { computed, defineAsyncComponent, ref } from "vue";
 import { useMessage } from "naive-ui";
 import { PIPELINE_STEPS, ACCEPTANCE_CHECKS } from "../constants/inspectorConfig";
+
+const Manifold3DExplorer = defineAsyncComponent(() => import("../components/Manifold3DExplorer.vue"));
 
 const props = defineProps({
   boardPath: { type: String, default: "case2_part_inspector.py" },
@@ -432,7 +436,7 @@ async function copyCode() {
 
 .system-split {
   display: grid;
-  grid-template-columns: 440px 1fr;
+  grid-template-columns: minmax(490px, 1.15fr) 1fr;
   flex: 1;
   min-height: 0;
 }

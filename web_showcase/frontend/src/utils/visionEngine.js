@@ -698,8 +698,10 @@ export function evaluateFrame({
 
   const cycleMs = Math.max(4.2, performance.now() - t0 + 14.0);
   const throughput = 1000 / cycleMs;
+  let viz3d = null;
 
   if (outCtx) {
+    viz3d = buildViz3dGrid(norm, mask, evalMask, activeTpl?.mask || null, rw, rh);
     if (viewMode === "binary" || viewMode === "diff") {
       // 生成二值掩膜图或模板差分高亮图，用于直观展示底层视觉处理过程
       const visImg = outCtx.createImageData(WORK_W, WORK_H);
@@ -840,5 +842,201 @@ export function evaluateFrame({
     hist,
     thresh: Math.round(thresh),
     resolvedTemplate: activeTpl,
+    viz3d,
+  };
+}
+
+function buildViz3dGrid(norm, partMask, evalMask, tplMask, rw, rh, gw = 64, gh = 48) {
+  if (!norm || !partMask || rw < 8 || rh < 8) return null;
+  let fgSum = 0;
+  let fgCnt = 0;
+  for (let i = 0; i < rw * rh; i++) {
+    if (partMask[i]) {
+      fgSum += norm[i];
+      fgCnt++;
+    }
+  }
+  const fgMean = fgCnt > 0 ? fgSum / fgCnt : 128;
+  let varSum = 0;
+  for (let i = 0; i < rw * rh; i++) {
+    if (partMask[i]) {
+      const d = norm[i] - fgMean;
+      varSum += d * d;
+    }
+  }
+  const fgStd = fgCnt > 0 ? Math.sqrt(varSum / fgCnt) : 24;
+  const denom = Math.max(fgStd * 2.4, 28);
+
+  const grayGrid = new Float32Array(gw * gh);
+  const energyGrid = new Float32Array(gw * gh);
+  const partMaskGrid = new Uint8Array(gw * gh);
+  const tplMaskGrid = tplMask ? new Uint8Array(gw * gh) : null;
+  const missingMaskGrid = tplMask ? new Uint8Array(gw * gh) : null;
+  let maxEnergy = 0;
+
+  for (let gy = 0; gy < gh; gy++) {
+    const y0 = Math.floor((gy * rh) / gh);
+    const y1 = Math.max(y0 + 1, Math.floor(((gy + 1) * rh) / gh));
+    for (let gx = 0; gx < gw; gx++) {
+      const x0 = Math.floor((gx * rw) / gw);
+      const x1 = Math.max(x0 + 1, Math.floor(((gx + 1) * rw) / gw));
+      let gSum = 0;
+      let eSum = 0;
+      let eMax = 0;
+      let pCnt = 0;
+      let evCnt = 0;
+      let tpCnt = 0;
+      let diffCnt = 0;
+      let total = 0;
+
+      for (let py = y0; py < y1; py++) {
+        const rowOff = py * rw;
+        for (let px = x0; px < x1; px++) {
+          const idx = rowOff + px;
+          total++;
+          const gVal = norm[idx] / 255;
+          gSum += gVal;
+          const isPart = partMask[idx] ? 1 : 0;
+          const isEval = evalMask && evalMask[idx] ? 1 : 0;
+          pCnt += isPart;
+          evCnt += isEval;
+          let isTpl = 0;
+          let isDiff = 0;
+          if (tplMask) {
+            isTpl = tplMask[idx] ? 1 : 0;
+            tpCnt += isTpl;
+            isDiff = isEval !== isTpl ? 1 : 0;
+            diffCnt += isDiff;
+          }
+          const dev = isPart ? Math.min(1, Math.abs(norm[idx] - fgMean) / denom) : 0;
+          const cellE = Math.min(1, isDiff * 0.72 + dev * 0.65);
+          eSum += cellE;
+          if (cellE > eMax) eMax = cellE;
+        }
+      }
+
+      const o = gy * gw + gx;
+      const meanG = total > 0 ? gSum / total : 0;
+      const meanE = total > 0 ? eSum / total : 0;
+      const blendedE = Math.min(1, 0.55 * meanE + 0.45 * eMax);
+      grayGrid[o] = Number(meanG.toFixed(3));
+      energyGrid[o] = Number(blendedE.toFixed(3));
+      if (blendedE > maxEnergy) maxEnergy = blendedE;
+      partMaskGrid[o] = pCnt * 2 >= total ? 1 : 0;
+      if (tplMaskGrid && missingMaskGrid) {
+        const hasTpl = tpCnt * 2 >= total ? 1 : 0;
+        const hasEval = evCnt * 2 >= total ? 1 : 0;
+        tplMaskGrid[o] = hasTpl;
+        missingMaskGrid[o] = (hasTpl && !hasEval) || diffCnt * 3 >= total ? 1 : 0;
+      }
+    }
+  }
+
+  return {
+    gw,
+    gh,
+    grayGrid: Array.from(grayGrid),
+    energyGrid: Array.from(energyGrid),
+    partMaskGrid: Array.from(partMaskGrid),
+    tplMaskGrid: tplMaskGrid ? Array.from(tplMaskGrid) : null,
+    missingMaskGrid: missingMaskGrid ? Array.from(missingMaskGrid) : null,
+    maxEnergy: Number(maxEnergy.toFixed(3)),
+    source: "live_roi",
+  };
+}
+
+export function extractViz3dFromImageElement(imgEl, gw = 64, gh = 48) {
+  if (!imgEl) return null;
+  const cw = Math.min(320, Math.max(64, imgEl.naturalWidth || imgEl.width || 320));
+  const ch = Math.min(240, Math.max(48, imgEl.naturalHeight || imgEl.height || 240));
+  const canvas = document.createElement("canvas");
+  canvas.width = cw;
+  canvas.height = ch;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(imgEl, 0, 0, cw, ch);
+  const imgData = ctx.getImageData(0, 0, cw, ch).data;
+
+  const gray = new Float32Array(cw * ch);
+  const redBoost = new Float32Array(cw * ch);
+  let borderSum = 0;
+  let borderCnt = 0;
+  for (let y = 0; y < ch; y++) {
+    for (let x = 0; x < cw; x++) {
+      const i = y * cw + x;
+      const p = i * 4;
+      const r = imgData[p];
+      const g = imgData[p + 1];
+      const b = imgData[p + 2];
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      gray[i] = lum;
+      // Red/orange HUD defect markers or bright rust stand out in R - B
+      redBoost[i] = Math.max(0, Math.min(1, (r - Math.max(g, b) * 0.85) / 140));
+      if (x < 6 || x >= cw - 6 || y < 6 || y >= ch - 6) {
+        borderSum += lum;
+        borderCnt++;
+      }
+    }
+  }
+  const bgLum = borderCnt > 0 ? borderSum / borderCnt : 0.85;
+  const partMask = new Uint8Array(cw * ch);
+  let fgSum = 0;
+  let fgCnt = 0;
+  for (let i = 0; i < cw * ch; i++) {
+    if (Math.abs(gray[i] - bgLum) > 0.14) {
+      partMask[i] = 1;
+      fgSum += gray[i];
+      fgCnt++;
+    }
+  }
+  const fgMean = fgCnt > 0 ? fgSum / fgCnt : bgLum;
+
+  const grayGrid = new Array(gw * gh);
+  const energyGrid = new Array(gw * gh);
+  const partMaskGrid = new Array(gw * gh);
+  let maxEnergy = 0;
+
+  for (let gy = 0; gy < gh; gy++) {
+    const y0 = Math.floor((gy * ch) / gh);
+    const y1 = Math.max(y0 + 1, Math.floor(((gy + 1) * ch) / gh));
+    for (let gx = 0; gx < gw; gx++) {
+      const x0 = Math.floor((gx * cw) / gw);
+      const x1 = Math.max(x0 + 1, Math.floor(((gx + 1) * cw) / gw));
+      let gSum = 0;
+      let eMax = 0;
+      let eSum = 0;
+      let pCnt = 0;
+      let total = 0;
+      for (let py = y0; py < y1; py++) {
+        for (let px = x0; px < x1; px++) {
+          const idx = py * cw + px;
+          total++;
+          gSum += gray[idx];
+          pCnt += partMask[idx];
+          const dev = partMask[idx] ? Math.min(1, Math.abs(gray[idx] - fgMean) * 2.6) : 0;
+          const cellE = Math.min(1, Math.max(dev * 0.85, redBoost[idx] * 0.95));
+          eSum += cellE;
+          if (cellE > eMax) eMax = cellE;
+        }
+      }
+      const o = gy * gw + gx;
+      const eVal = Math.min(1, 0.55 * (eSum / total) + 0.45 * eMax);
+      grayGrid[o] = Number((gSum / total).toFixed(3));
+      energyGrid[o] = Number(eVal.toFixed(3));
+      if (eVal > maxEnergy) maxEnergy = eVal;
+      partMaskGrid[o] = pCnt * 2 >= total ? 1 : 0;
+    }
+  }
+
+  return {
+    gw,
+    gh,
+    grayGrid,
+    energyGrid,
+    partMaskGrid,
+    tplMaskGrid: null,
+    missingMaskGrid: null,
+    maxEnergy: Number(maxEnergy.toFixed(3)),
+    source: "archive_reconstruct",
   };
 }
