@@ -157,17 +157,17 @@
       目标硬件平台 & 正点原子 DNK230D (K230D BOX, 128\,MB SIP DDR3L, GC2093 + ST7701 + PLC IO) \\
       端侧固件环境 & CanMV MicroPython \code{0295137e6} (\code{k230d\_canmv\_atk\_dnk230d}) \\
       硬件压榨特性 & 可选 \code{CHN1 RGBP888} 直出 + \code{921600\,bps / 180\,ms} 投屏 + \code{IO42/43/44} 非阻塞脉冲 \\
-      端侧 AI 引擎 & \code{MobileNetV2TriTask} (ResNet50 蒸馏三输出) / \code{MultiCat} / \code{PatchCore-Lite} \\
-      量化编译器   & \code{nncase==2.9.0} + \code{nncase-kpu==2.9.0} (INT8 \code{761.8$\sim$776.4\,KB} / Mix16 \code{867.9\,KB}) \\
-      开源数据集   & MVTec AD 六品类（2,266 张原图 + 617 张像素级掩码）+ Perlin/划痕掩码增广 \\
-      实测核心指标 & TriTask INT8 二分类/5 细类均 \textbf{100.0\%}、Pixel-AUROC \textbf{0.9988}、余弦 \textbf{0.9992} \\
-      上位机工作台 & Python HTTP / WebSocket + Vue 3 / Vite 工作台（进阶遥控与三套件模型档案） \\
+      端侧 AI 引擎 & \code{MobileNetV2TriTask} / \code{Uni16} (16域通用) / \code{PatchCore v4} / 真机微调 \\
+      量化编译器   & \code{nncase==2.9.0} + \code{nncase-kpu==2.9.0} (INT8 \code{761.8$\sim$779.1\,KB} / Mix16 \code{867.9\,KB}) \\
+      开源数据集   & 16 工业域（MVTec AD 全 15 类 + \code{KolektorSDD2}：8,689 图 + 1,614 掩码） \\
+      实测核心指标 & TriTask \textbf{100.0\%} (Pix \textbf{0.9988})；Uni16 16域 INT8 \textbf{92.49\%} (dom \textbf{100\%}, Pix \textbf{0.9761}) \\
+      上位机工作台 & Python HTTP / WebSocket + Vue 3（4 模型热切换 + 图库复核导出微调闭环） \\
       开源仓库地址 & \url{https://github.com/mathMing/k230d-part-inspector} \\
     \end{tabularx}
   \end{tcolorbox}
 
   \vfill
-  {\small\color{brandMuted} 文档版本：v3.0 \quad|\quad 编译日期：\today \quad|\quad 适用主板：ATK-DNK230D}\par
+  {\small\color{brandMuted} 文档版本：v4.0 \quad|\quad 编译日期：\today \quad|\quad 适用主板：ATK-DNK230D}\par
   \vspace{0.5cm}
   {\color{brandBlue}\rule{\linewidth}{2.5pt}}
 \end{titlepage}
@@ -236,9 +236,10 @@
     F2-3   & 无重号流水追溯 & 递增 \code{seq\_id} + CSV/JPEG & 生成连续编号 \code{P00001} 起，联动上位机写入台账与现场截图 \\
     扩展 1 & 位姿无关配准   & 质心平移 + 二阶矩主轴旋转 & 对存在平移或旋转的合格件先对齐再差分，配合 $0.85\times$ 门控防止误判 \\
     扩展 2 & TriTask 三合一复检 & ResNet50 蒸馏三输出 \code{.kmodel} & 单次推理同步输出二分类、5 类细类及 $28\times28$ 异常热图并叠加橙色异常框 \\
-    扩展 3 & MultiCat 6 品类通用 & 6 工业品类联合训练 \code{.kmodel} & 单模型覆盖 \code{metal\_nut}, \code{bottle}, \code{cable}, \code{capsule}, \code{pill}, \code{screw} 切换 \\
-    扩展 4 & PatchCore 零样本 & 32 维特征 + 板端 \code{KEY0} 原型库 & 无需缺陷样本训练，现场按 \code{KEY0} 收集正常品特征即可上线检出异常 \\
-    扩展 5 & 硬件极限压榨   & \code{CHN1 RGBP888} + \code{921600\,bps} + PLC & 双通道加速省去缩放开销，\code{180\,ms} 投屏刷新，\code{IO42/43/44} 联动气吹剔除 \\
+    扩展 3 & Uni16 16 域预训练 & 16 工业域联合 \code{part\_uni16.kmodel} & 覆盖 MVTec 15 类 + KolektorSDD2；沉淀 \code{industrial\_backbone.pt} 通用基座 \\
+    扩展 4 & PatchCore v4 对比微调 & 16 域原型对比 + \code{KEY0} 入库 & 免缺陷训练；\code{bottle} 1.000 / \code{metal\_nut} 0.998，支持主轴旋转对齐消融 \\
+    扩展 5 & 硬件极限压榨   & \code{CHN1 RGBP888} + \code{921600\,bps} + PLC & 双通道省去缩放开销，\code{180\,ms} 投屏，\code{CMD:MODEL:*} 在线热切换 + PLC 剔除 \\
+    扩展 6 & 真机闭环增量微调 & 图库人工复核 + \code{finetune\_custom.py} & 一键导出 \code{custom\_board} 挂载 16 域基座，秒级产线样本微调重编译 \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -248,18 +249,18 @@
 上位机端（\code{web\_showcase/}）采用 Python 标准库多线程服务与 Vue 3 + Naive UI + ECharts 架构，提供 5 大功能页签及双向串口遥控协议：
 
 \begin{itemize}[leftmargin=2em]
-  \item \textbf{检测台（\code{LiveBenchView}）}：内置基于 HTML5 Canvas 像素管线的浏览器端仿真引擎（支持标准件、偏移旋转件、缺角、断边、超差、变形 6 种预设及任意本地图片导入与计算机摄像头接入），右侧集成``K230D 投屏与遥控''及``硬件压榨 · 进阶遥控''控制台（一键切换 TriTask / PatchCore 模式、注册/清空原型库、开关 180\,ms 高速投屏、双通道 \code{RGBP888} 与 PLC IO 脉冲测试），并实时展示 \code{ai\_subtype} 与热图异常峰值。
-  \item \textbf{产线统计（\code{AnalyticsView}）}：利用 ECharts 展示实时合格率趋势、单件处理节拍折线图与缺陷原因分布环形图，支持点击异常点快速预览现场抓拍图及导出带 UTF-8 BOM 的 \code{k230d\_qc\_log.csv}（含 \code{ai\_subtype} / \code{anomaly\_score} / \code{ai\_mode} 扩展列）。
-  \item \textbf{留证画廊（\code{GalleryView}）}：按 \code{OK / NG} 状态、来源（仿真 / 真机回传）与流水号筛选历史图片档案，展示单件面积、周长、圆度、位姿偏移（$\Delta x, \Delta y, \Delta\theta$）与 AI 置信度。
+  \item \textbf{检测台（\code{LiveBenchView}）}：内置基于 HTML5 Canvas 像素管线的浏览器端仿真引擎（支持标准件、偏移旋转件、缺角、断边、超差、变形 6 种预设及任意本地图片导入与计算机摄像头接入），右侧集成``K230D 投屏与遥控''及``硬件压榨 · 进阶遥控''控制台（一键下发 \code{CMD:MODEL:tritask|uni16|custom|pcore} 实时切换四引擎、注册/清空原型库、开关 180\,ms 高速投屏、双通道 \code{RGBP888} 与 PLC IO 脉冲测试），并实时展示 \code{ai\_subtype} 与热图异常峰值。
+  \item \textbf{产线统计（\code{AnalyticsView}）}：利用 ECharts 展示实时合格率趋势、单件处理节拍折线图与缺陷原因分布环形图，支持点击异常点快速预览现场抓拍图及导出带 UTF-8 BOM 的 \code{k230d\_qc\_log.csv}（含 \code{ai\_subtype} / \code{anomaly\_score} / \code{ai\_mode} / \code{human\_label} 扩展列）。
+  \item \textbf{留证画廊（\code{GalleryView}）}：按 \code{OK / NG} 状态、来源筛选历史图片档案并展示几何特征与 AI 置信度；v4.0 新增逐张人工复核按钮（\code{标OK} / \code{标NG} / \code{排除}，持久化写入 \code{qc\_log.csv}）与工具栏``导出真机训练集''按钮，一键输出标准 \code{datasets/custom\_board/\{good,ng\}/} 闭环训练目录。
   \item \textbf{精度评测（\code{EvalView}）}：内置 20 样本异步基准评测（100.0\% 一致率）及自定义批量上传标注图片（按文件名含 \code{ok} / \code{ng} 解析真值）评测，实时输出混淆矩阵与单件平均耗时。
-  \item \textbf{工程（\code{SystemView}）}：集中呈现端侧视觉处理流水线、系统验收指标矩阵、本地板端源码只读浏览，以及升级为\textbf{三页签（TriTask 三合一 / MultiCat 6 品类 / PatchCore 零样本）}的 MVTec AD 端侧 KPU 模型实测档案卡片。
+  \item \textbf{工程（\code{SystemView}）}：集中呈现端侧视觉处理流水线、系统验收指标矩阵、本地板端源码只读浏览，以及升级为\textbf{三页签（TriTask 三合一 / Uni16 16 域全集 / PatchCore v4）}的端侧 KPU 模型实测档案卡片。
 \end{itemize}
 
 网页端与 K230D 开发板之间的串口下行遥控协议如表~\ref{tab:cmd_proto} 所示。
 
 \begin{table}[htbp]
   \centering
-  \caption{上位机至 DNK230D 串口遥控指令协议汇总（v3.0 全指令集）}
+  \caption{上位机至 DNK230D 串口遥控指令协议汇总（v4.0 全指令集）}
   \label{tab:cmd_proto}
   \renewcommand{\arraystretch}{1.18}
   \begin{tabularx}{\linewidth}{@{}lY@{}}
@@ -268,7 +269,8 @@
     \midrule
     \code{CMD:K0} / \code{CMD:K1} / \code{CMD:K2} & 远程等效触发物理按键：K0 模板标定（PatchCore 下入库原型）、K1 强制抓拍、K2 光照补偿 \\
     \code{CMD:AI\_ON} / \code{CMD:AI\_OFF}         & 运行时开关 K230 KPU AI 复检模块 \\
-    \code{CMD:PCORE\_ON} / \code{CMD:PCORE\_OFF}   & 在 \code{part\_cls.kmodel}（TriTask）与 \code{patchcore\_feat.kmodel} 间切换推理引擎 \\
+    \code{CMD:MODEL:<key>}                         & v4.0 在线模型热切换：\code{tritask}（5细类） / \code{uni16}（16域） / \code{custom}（真机微调） / \code{pcore}（PatchCore v4） \\
+    \code{CMD:PCORE\_ON} / \code{CMD:PCORE\_OFF}   & 向后兼容接口：在 \code{part\_cls.kmodel} 与 \code{patchcore\_feat.kmodel} 间切换推理引擎 \\
     \code{CMD:PCORE\_REG} / \code{CMD:PCORE\_CLEAR}& 现场采集当前良品特征入库原型库（上限 240 条）或一键清空原型库 \\
     \code{CMD:FAST\_ON} / \code{CMD:FAST\_OFF}     & 运行时开关 \code{Sensor.CHN1 (224x224 RGBP888)} 硬件零拷贝双通道捕获（节省 RAM 时回退） \\
     \code{CMD:FPS\_HIGH} / \code{CMD:FPS\_NORM}    & 切换串口预览推送节拍：\code{180\,ms} 高速流（配合 921600\,bps）与 \code{450\,ms} 常规流 \\
@@ -335,49 +337,56 @@
   \end{itemize}
 
 % ==============================================================================
-% 第 3 章：MVTec AD 端侧模型训练与量化编译
+% 第 3 章：16 域工业缺陷模型训练与量化编译
 % ==============================================================================
-\section[MVTec AD 模型套件与量化]{MVTec AD 端侧模型套件、知识蒸馏与量化编译}
+\section[16 域模型套件与真机闭环]{16 域工业模型套件、知识蒸馏与真机闭环}
 
-虽然几何视觉引擎在轮廓尺寸、缺角和断边上能够实现 $100\%$ 检出，但面对零件表面细微划痕（\code{scratch}）、局部彩色污渍（\code{color}）以及正反面丝印/倒角翻转（\code{flip}）等纹理类缺陷，纯阈值与几何特征存在天然盲区。为此，本项目在 v3.0 中构建了面向 K230 KPU 的\textbf{三大端侧深度学习模型套件}：（1）\code{ResNet50} 蒸馏三合一热点模型 \code{part\_cls\_tritask.kmodel}；（2）6 品类工业通用模型 \code{part\_multicat.kmodel}；（3）免缺陷样本训练的 \code{PatchCore-Lite} 特征器 \code{patchcore\_feat.kmodel}。
+虽然几何视觉引擎在轮廓尺寸、缺角和断边上能够实现 $100\%$ 检出，但面对零件表面细微划痕（\code{scratch}）、局部彩色污渍（\code{color}）以及正反面丝印/倒角翻转（\code{flip}）等纹理类缺陷，纯阈值与几何特征存在天然盲区。为此，本项目在 v4.0 中构建了面向 K230 KPU 的\textbf{四大端侧 AI 引擎与真机闭环工具链}：（1）\code{ResNet50} 蒸馏三合一热点模型 \code{part\_cls\_tritask.kmodel}；（2）覆盖 MVTec 15 类 + KolektorSDD2 的 16 域通用工业预训练模型 \code{part\_uni16.kmodel}（并沉淀 \code{industrial\_backbone.pt}）；（3）16 域工业原型对比微调后的零样本特征器 \code{patchcore\_feat.kmodel}；（4）依托画廊人工复核导出 + \code{finetune\_custom.py} 的产线增量微调模型 \code{part\_cls\_custom.kmodel}。
 
-\subsection{MVTec AD 六品类扩展数据集与 Perlin 掩码合成}
+\subsection{16 域工业缺陷全集与 GC2093 退化模拟增强}
 
-升级后的 \code{k230d\_ai/download\_mvtec.py} 支持通过 HuggingFace 公开镜像并发拉取 MVTec AD 六大刚性/半刚性工业视觉品类（\code{metal\_nut}, \code{bottle}, \code{cable}, \code{capsule}, \code{pill}, \code{screw}）及其官方 \code{ground\_truth/} 像素级缺陷掩码，在 Colab L4 上共同步 \textbf{2,266 张原图}与 \textbf{617 张真值掩码}（表~\ref{tab:mvtec_6cat}）。
+升级后的 \code{k230d\_ai/download\_mvtec.py --categories all16} 通过 HuggingFace 并发容灾拉取（HTTP 429 自动退避与镜像切换）同步了 \textbf{MVTec AD 全部 15 个工业视觉品类}及公开钢材/电子微裂纹数据集 \code{KeenForgeAI/KolektorSDD2-corrected}，共计 \textbf{8,689 张原图}与 \textbf{1,614 张像素级真值掩码}（表~\ref{tab:mvtec_16dom}）。
 
 \begin{table}[htbp]
   \centering
-  \caption{MVTec AD 6 大工业品类规模及 \code{metal\_nut} 零泄漏切分统计}
-  \label{tab:mvtec_6cat}
-  \renewcommand{\arraystretch}{1.2}
-  \footnotesize
-  \begin{tabularx}{\linewidth}{@{}lcccrrY@{}}
+  \caption{v4.0 全 16 个工业域数据集规模与 \code{Uni16 INT8} Simulator 实测表现}
+  \label{tab:mvtec_16dom}
+  \renewcommand{\arraystretch}{1.12}
+  \scriptsize
+  \begin{tabularx}{\linewidth}{@{}lrrrrrrc@{}}
     \toprule
-    \textbf{工业品类} & \textbf{train/good} & \textbf{test} & \textbf{GT 掩码} & \textbf{L4 训练池} & \textbf{L4 留出} & \textbf{缺陷形态特征} \\
+    \textbf{工业域名称} & \textbf{L4 训练} & \textbf{FP32 留出} & \textbf{GT 掩码} & \textbf{FP32 Acc} & \textbf{INT8 ($n$)} & \textbf{INT8 Acc} & \textbf{INT8 AUC} \\
     \midrule
-    \code{metal\_nut} & 220 & 115 & 93  & 299 & 36  & 弯折(\code{bent})/色斑(\code{color})/翻转(\code{flip})/划痕(\code{scratch}) \\
-    \code{bottle}     & 209 & 83  & 63  & 267 & 25  & 瓶口破裂、瓶身破碎与液体污染 \\
-    \code{cable}      & 224 & 150 & 92  & 329 & 45  & 线芯缺失、绝缘层破损与线序弯折 \\
-    \code{capsule}    & 219 & 132 & 109 & 311 & 40  & 表面划伤、挤压凹陷与胶囊异物 \\
-    \code{pill}       & 267 & 167 & 141 & 383 & 51  & 药片缺损、表面印字模糊与色差杂质 \\
-    \code{screw}      & 320 & 160 & 119 & 432 & 48  & 螺纹碰伤、螺头颈部破损与划痕 \\
+    \code{bottle}        & 267   & 25    & 63    & 92.00\% & 23/25  & 92.0\%  & 1.0000 \\
+    \code{cable}         & 329   & 45    & 92    & 84.44\% & 37/45  & 82.2\%  & 0.9496 \\
+    \code{capsule}       & 311   & 40    & 109   & 62.50\% & 27/40  & 67.5\%  & 0.7835 \\
+    \code{carpet}        & 362   & 35    & 89    & 94.29\% & 33/35  & 94.3\%  & 0.9954 \\
+    \code{grid}          & 319   & 23    & 57    & 95.65\% & 22/23  & 95.7\%  & 1.0000 \\
+    \code{hazelnut}      & 469   & 32    & 70    & 100.00\%& 32/32  & 100.0\% & 1.0000 \\
+    \code{leather}       & 331   & 38    & 92    & 100.00\%& 38/38  & 100.0\% & 1.0000 \\
+    \code{metal\_nut}    & 299   & 36    & 93    & 94.44\% & 34/36  & 94.4\%  & 0.9901 \\
+    \code{pill}          & 383   & 51    & 141   & 88.24\% & 44/51  & 86.3\%  & 0.9390 \\
+    \code{screw}         & 432   & 48    & 119   & 87.50\% & 38/48  & 79.2\%  & 0.8750 \\
+    \code{tile}          & 313   & 34    & 84    & 100.00\%& 34/34  & 100.0\% & 1.0000 \\
+    \code{toothbrush}    & 89    & 13    & 30    & 92.31\% & 12/13  & 92.3\%  & 0.9722 \\
+    \code{transistor}    & 283   & 30    & 40    & 90.00\% & 26/30  & 86.7\%  & 0.9213 \\
+    \code{wood}          & 303   & 23    & 60    & 100.00\%& 23/23  & 100.0\% & 1.0000 \\
+    \code{zipper}        & 345   & 46    & 119   & 100.00\%& 46/46  & 100.0\% & 1.0000 \\
+    \code{kolektor\_sdd2}& 2,331 & 1,004 & 356   & 95.92\% & 233/240& 97.1\%  & 0.9959 \\
     \midrule
-    \textbf{6 品类合计} & \textbf{1,459} & \textbf{807} & \textbf{617} & \textbf{2,021} & \textbf{245} & 外加 \code{synth\_perlin / scratch / color} 同步掩码合成增广 \\
+    \textbf{16 域合计} & \textbf{7,166} & \textbf{1,523} & \textbf{1,614} & \textbf{94.35\%} & \textbf{702/759} & \textbf{92.49\%} & \textbf{0.9792} \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-\begin{terminalbox}{PowerShell — python -u k230d\_ai/download\_mvtec.py --categories metal\_nut,bottle,screw --workers 16}
+\begin{terminalbox}{PowerShell — python -u k230d\_ai/download\_mvtec.py --categories all16 --workers 4}
 \begin{Verbatim}[fontsize=\scriptsize]
-待同步品类: ['metal_nut', 'bottle', 'screw'] | 总文件数: 1419 | 含掩码: 是
-  - metal_nut : train=220, test=115, masks=93
-  - bottle    : train=209, test=83, masks=63
-  - screw     : train=320, test=160, masks=119
-MVTec AD 同步完成: 图像总计 1107 张, 像素级掩码 275 张
+待同步品类: ['bottle', 'cable', ..., 'zipper', 'kolektor_sdd2'] | 总文件数: 10303 | 含掩码: 是
+MVTec AD 同步完成: 图像总计 8689 张, 像素级掩码 1614 张
 \end{Verbatim}
 \end{terminalbox}
 
-在数据增强环节，\code{train\_advanced\_suite.py} 面向 \code{train/good} 构造了三类与图像像素严格对齐的异常掩码合成样本（\code{synth\_scratch} 细金属划痕、\code{synth\_color} 羽化色斑与多频 \code{synth\_perlin} 纹理扰动），并在 GPU 端利用 \code{F.affine\_grid} + \code{grid\_sample} 同步变换图像与 $28\times28$ 掩码标签（严格禁用水平/垂直镜像，保留手性）。
+在数据增强环节，\code{train\_v4\_industrial.py} 面向 \code{train/good} 构造了三类与像素真值严格对齐的异常合成样本（\code{synth\_scratch} 划痕、\code{synth\_color} 羽化色斑与 \code{synth\_perlin} 多频扰动，共 366 张），叠加 \code{apply\_gc2093\_degradation()} 模拟 GC2093 传感器的冷暖色温漂移、暗角晕影与轻量噪声，并在 GPU 端利用 \code{F.affine\_grid} + \code{grid\_sample} 同步变换图像与 $28\times28$ 掩码标签（严格禁用水平/垂直镜像，保留零件手性）。
 
 \begin{figure}[htbp]
   \centering
@@ -491,89 +500,88 @@ MVTec AD 同步完成: 图像总计 1107 张, 像素级掩码 275 张
   \label{fig:budget_cm}
 \end{figure}
 
-\subsection{6 品类通用模型（MultiCat）、INT8 vs Mix16 与 PatchCore 零样本能力}
+\subsection{16 域通用模型（Uni16）、PatchCore v4 对比强化与真机微调闭环}
 
-进一步针对多产线切换与``冷启动无缺陷标注''两类工业刚需，图~\ref{fig:multicat_quant} 与图~\ref{fig:patchcore} 分别展示了 6 品类通用模型 \code{part\_multicat.kmodel} 与无监督 \code{patchcore\_feat.kmodel} 的实测数据：
+针对``多产线跨品切换''、``无缺陷冷启动''与``真机镜头实地泛化''三类工业落地场景，图~\ref{fig:multicat_quant} 与图~\ref{fig:patchcore} 分别展示了全 16 域统一模型 \code{part\_uni16.kmodel} 与对比强化 \code{PatchCore v4} 的跨平台实测数据：
 
 \begin{itemize}[leftmargin=2em]
-  \item \textbf{INT8 vs Mixed-INT16 量化对比}：\code{TriTask INT8}（$776.13\,\text{KB}$）与混合精度 \code{Mix16}（$867.86\,\text{KB}$）二分类/5 细类均保持 $100.0\%$、\code{Pixel-AUROC} 均达 $0.9988$，余弦相似度仅相差 $0.0002$（$0.9992$ vs $0.9994$）。综合体积占用更少，板端默认采用 \code{part\_cls\_tritask.kmodel}。
-  \item \textbf{MultiCat 6 品类通用模型}：联合 6 大工业品类训练（真图训练 2,021 张 + 留出 245 张），L4 上 FP32 留出准确率 \textbf{95.1\%}（品类识别头 \textbf{100.0\%}，\code{Pixel-AUROC 0.9886}）；编译为 $776.41\,\text{KB}$ 的 \code{.kmodel} 后，在本地缓存的 \code{bottle/metal\_nut/screw} 109 张留出集上 Simulator 实测达到 \textbf{95.41\%}（平衡准确率 \textbf{97.02\%}，\code{FP=0}，\code{Pixel-AUROC 0.9965}）。
-  \item \textbf{PatchCore-Lite 无监督现场自学习}：采用 $761.83\,\text{KB}$ 的特征提取器输出 $[1, 32, 14, 14]$，仅需 16 张正常件在板端建立 $256\times32$ 原型库（仅占 \textbf{32.0\,KB} 内存）。INT8 Simulator 在 \code{bottle} 上零训练实现 \textbf{0.9913} \code{Image-AUROC} 与 \textbf{0.9665} \code{Pixel-AUROC}，\code{metal\_nut} 达 \textbf{0.8900} / \textbf{0.8304}；而旋转方差较大的 \code{screw} 在未做位姿旋转对齐前整图得分受限（$0.4454$），恰印证了本机``质心主轴旋转对齐 + PatchCore''协同架构的工程必要性（其局部 \code{Pixel-AUROC} 仍高达 \textbf{0.7894}）。
+  \item \textbf{INT8 vs Mixed-INT16 量化对比}：\code{TriTask INT8}（$776.13\,\text{KB}$）与混合精度 \code{Mix16}（$867.86\,\text{KB}$）在 \code{metal\_nut} 二分类/5 细类均保持 $100.0\%$、\code{Pixel-AUROC} 均达 $0.9988$，余弦相似度仅差 $0.0002$（$0.9992$ vs $0.9994$），端侧默认选用体积更精简的 INT8 版本。
+  \item \textbf{MobileNetV2Uni16 全 16 域统一预训练}：联合全部 16 个工业域训练（真图 7,166 张 + 合成 366 张，总参数 559,163），L4 上 FP32 全域验证准确率为 \textbf{94.35\%}（16 域识别头 \textbf{100.0\%}，\code{Pixel-AUROC 0.9827}）。通过 \code{eval\_pack\_v4.zip} 压缩评测包在 WSL2 \code{nncase 2.9.0} 编译为仅 \textbf{779.12\,KB} 的 INT8 模型后，在全 16 域 759 张留出集上实测达到 \textbf{92.49\%}（平衡准确率 \textbf{92.60\%}，域识别 \textbf{100.0\%}，\code{Pixel-AUROC 0.9761}，余弦 \textbf{0.9954}），其中 \code{hazelnut/leather/tile/wood/zipper} 均达 \textbf{100.0\%}，\code{kolektor\_sdd2} 达 \textbf{97.1\%}（AUC \code{0.9959}）。同时导出 \code{industrial\_backbone.pt} 作为下游微调预训练基座。
+  \item \textbf{PatchCore v4 工业原型对比微调与主轴旋转对齐消融}：以 \code{industrial\_backbone.pt} 初始化特征提取器，冻结浅层 \code{early} 并仅微调 \code{late[3:]+proj}（$761.83\,\text{KB}$，每域 16 张良品建 $128\times32$ 原型库仅占 \textbf{16.0\,KB} RAM）。在 \code{nncase INT8 Simulator} 上对比 v3 基线实现全面跃升：\code{metal\_nut} Image/Pixel-AUROC 由 \textbf{0.890/0.830} 提升至 \textbf{0.9980/0.9769}，\code{bottle} 达 \textbf{1.0000/0.9630}，跨数据集新域 \code{kolektor\_sdd2} 零样本达 \textbf{0.9359/0.9957}，\code{screw} 亦由 \textbf{0.4454} 升至 \textbf{0.7065}（平均 cos \textbf{0.9945} vs v3 \code{0.9001}）。进一步对 \code{screw} 执行质心主轴旋转对齐消融实验可见：FP32 下旋转对齐将 Image-AUROC 由 \textbf{0.5733} 显著拉升至 \textbf{0.7741}（$+0.2008$，Pix-AUC \code{0.8552 -> 0.9398}），而 INT8 量化下 \code{screw\_aligned}（\code{0.6200}）对双线性旋转插值高频螺纹模糊更为敏感，提示高精度小螺纹对齐件在真机下可结合几何尺度辅助判废。
+  \item \textbf{真机图库复核 $\rightarrow$ \code{finetune\_custom.py} 闭环微调}：现场人员在工作台``画廊''逐张点击 \code{标OK / 标NG / 排除} 后点击``导出真机训练集''生成 \code{datasets/custom\_board/\{good,ng\}/}，终端执行 \code{finetune\_custom.py --compile-kmodel} 即可基于 \code{industrial\_backbone.pt} 在数秒内完成当前相机与打光工况增量微调并重编 \code{part\_cls\_custom.kmodel}，经 \code{CMD:MODEL:custom} 免重启推送上线。
 \end{itemize}
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{fig_multicat_and_quant.pdf}
-  \caption{蒸馏量化精度对比（ResNet50 教师 vs Student vs INT8/Mix16）及 MultiCat 6 品类分项准确率实测}
+  \caption{蒸馏量化对比（ResNet50 教师 vs INT8/Mix16）及全 16 域 \code{MobileNetV2Uni16} FP32 与 INT8 实测}
   \label{fig:multicat_quant}
 \end{figure}
 
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{fig_patchcore_zeroshot.pdf}
-  \caption{PatchCore-Lite 零缺陷训练跨品类在 FP32 与 nncase INT8（761.83\,KB）下的 AUROC 实测}
+  \caption{PatchCore v4 度量对比强化（761.83\,KB · 16\,KB 原型库）跨 6 测试域及 \code{screw} 主轴旋转对齐消融}
   \label{fig:patchcore}
 \end{figure}
 
 \subsection{训练与量化过程真实终端实录}
 
-\subsubsection{Colab CLI NVIDIA L4 GPU 全栈蒸馏、6 品类训练与 ONNX 导出实录}
+\subsubsection{Colab CLI NVIDIA L4 GPU 全 16 域训练与 ONNX/评估包导出实录}
 
-通过独立 GPU 会话 \code{k230d-goal-gpu}（NVIDIA L4，任务完成后即时释放计费）运行全栈脚本 \code{colab\_goal\_runner.py} 的核心日志如下：
+通过独立 GPU 会话 \code{k230d-v4-gpu}（NVIDIA L4，产物拉取后即时释放计费）执行全 16 域训练脚本 \code{colab\_v4\_runner.py} 的核心输出如下（此前 v3 专项脚本 \code{colab\_goal\_runner.py} 亦同步产出 100\% 精度的 \code{part\_cls\_tritask.onnx}）：
 
-\begin{terminalbox}{PowerShell + Colab CLI — k230d-goal-gpu (NVIDIA L4 23034 MiB, PyTorch cu130)}
+\begin{terminalbox}{PowerShell + Colab CLI — k230d-v4-gpu (NVIDIA L4 23034 MiB)}
 \begin{Verbatim}[fontsize=\scriptsize]
-> colab new -s k230d-goal-gpu --gpu L4
-> colab exec -s k230d-goal-gpu --timeout 900 -f k230d_ai/colab_goal_runner.py
+> colab new -s k230d-v4-gpu --gpu L4
+> colab exec -s k230d-v4-gpu --timeout 1800 -f k230d_ai/colab_v4_runner.py
 
-$ nvidia-smi --query-gpu=name,memory.total --format=csv,noheader
-NVIDIA L4, 23034 MiB
-MVTec AD 同步完成: 图像总计 2266 张, 像素级掩码 617 张
+$ /usr/bin/python3 -u /content/download_mvtec.py --categories all16 --workers 4
+MVTec AD 同步完成: 图像总计 8689 张, 像素级掩码 1614 张
 
-================ [Task 1] ResNet50 蒸馏 -> MobileNetV2TriTask ================
-[Teacher 10/30] acc=100.0% bal=100.0% sub=100.0% pix_auroc=0.9970
-[Teacher 30/30] acc=100.0% bal=100.0% sub=100.0% pix_auroc=0.9960
-[Student 15/60] loss=0.8566 acc=97.2% bal=98.3% sub=97.2% pix_auroc=0.9967
-[Student 30/60] loss=0.6724 acc=100.0% bal=100.0% sub=97.2% pix_auroc=0.9964
-[Student 60/60] loss=0.6143 acc=100.0% bal=100.0% sub=100.0% pix_auroc=0.9974
-[Task 1 完成] Student param=556,336 | acc=100.0% | pix_auroc=0.9977
+================ [Task 1] 16 域工业预训练 -> MobileNetV2Uni16 ================
+16 域规模: 真实训练=7166, 合成掩码=366, 留出验证=1523
+[Uni16 35/35] loss=0.2853 acc=91.3% bal=91.5% dom_acc=100.0% pix_auroc=0.9817
+[Task 1 完成] Uni16 param=559,163 | acc=94.35% | dom=100.0% | pix_auc=0.9827
 
-================ [Task 2] 6 大工业品类通用模型 MultiCatDefectNet ================
-6 品类合并规模: 真实训练=2021, 合成掩码=186, 留出验证=245
-(FP32 Val n=245: acc=95.1%, bal=95.59%, cat_acc=100.0%, pix_auroc=0.9886)
+================ [Task 2] PatchCore v4 工业原型对比微调与消融 ================
+已从 16 域 industrial_backbone.pt 加载预训练视觉特征骨架
+[PatchCore v4 12/12] metric_loss=0.0181
+[PatchCore v4 FP32] bottle           | Img-AUC=1.0000 | Pix-AUC=0.9702
+[PatchCore v4 FP32] metal_nut        | Img-AUC=0.9985 | Pix-AUC=0.9781
+[PatchCore v4 FP32] transistor       | Img-AUC=0.9608 | Pix-AUC=0.9009
+[PatchCore v4 FP32] kolektor_sdd2    | Img-AUC=0.9745 | Pix-AUC=0.9938
+[PatchCore v4 FP32] screw            | Img-AUC=0.5733 | Pix-AUC=0.8552
+[PatchCore v4 FP32] screw_aligned    | Img-AUC=0.7741 | Pix-AUC=0.9398
 
-================ [Task 3] PatchCore-Lite 免训练端侧特征器 ================
-已导出 ONNX: /content/out/patchcore_feat.onnx (2131.3 KB)
-[PatchCore FP32] metal_nut | Image-AUROC=0.8959 | Pixel-AUROC=0.8199 | 原型库=32.0 KB
-[PatchCore FP32] bottle    | Image-AUROC=0.9984 | Pixel-AUROC=0.9669 | 原型库=32.0 KB
-[ONNXRuntime OK] part_cls_tritask.onnx (2172.6 KB) -> outputs=[[1, 2], [1, 5], [1, 1, 28, 28]]
-[ONNXRuntime OK] part_multicat.onnx (2173.6 KB) -> outputs=[[1, 2], [1, 6], [1, 1, 28, 28]]
-[ONNXRuntime OK] patchcore_feat.onnx (2131.3 KB) -> outputs=[[1, 32, 14, 14]]
-> colab stop -s k230d-goal-gpu
+================ [Task 3] 打包轻量全 16 域验证校准包 eval_pack_v4.zip ================
+已生成全 16 域验证打包: /content/out/eval_pack_v4.zip (102.60 MB, calib=64, val=759)
+[ONNXRuntime OK] part_uni16.onnx (2183.7 KB) -> [[1, 2], [1, 16], [1, 1, 28, 28]]
+[ONNXRuntime OK] patchcore_feat.onnx (2131.3 KB) -> [[1, 32, 14, 14]]
+> colab stop -s k230d-v4-gpu
 [colab] Session terminated.
 \end{Verbatim}
 \end{terminalbox}
 
-\subsubsection{WSL2 \code{nncase 2.9.0} 全套件编译与 Simulator 验证日志}
+\subsubsection{WSL2 \code{nncase 2.9.0} 全 16 域量化编译与多进程隔离验证日志}
 
-在 WSL2 \code{Ubuntu-22.04} 中调用 \code{compile\_suite\_kmodels.py} 一次性编译全部 4 个 K230 模型并完成 Simulator 全量验证的实际输出如下：
+在 WSL2 \code{Ubuntu-22.04} 中调用 \code{compile\_v4\_kmodels.py --workers 8}（使用 \code{np.ascontiguousarray} 修复非连续内存与独立 \code{/tmp} 工作目录隔离 \code{gmodel\_dump\_dir}）验证全部 v4 产物的实测输出如下：
 
 \begin{terminalbox}{WSL2 Ubuntu-22.04 — nncase==2.9.0 + nncase-kpu==2.9.0 + .NET 7.0.20}
 \begin{Verbatim}[fontsize=\scriptsize]
 > wsl -d Ubuntu-22.04 -- env DOTNET_ROOT=/home/cld/.dotnet DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 \
   /home/cld/.local/bin/uv run --python 3.10 --with nncase==2.9.0 --with nncase-kpu==2.9.0 \
-  --with onnxruntime --with numpy==1.26.4 python3 /mnt/x/嵌入式/k230d_ai/compile_suite_kmodels.py
+  --with onnxruntime --with numpy==1.26.4 --with pillow python3 /mnt/x/嵌入式/k230d_ai/compile_v4_kmodels.py --workers 8
 
-编译完成 [int8]: part_cls_tritask.kmodel (776.13 KB)
-[Simulator 输出张量序] part_cls_tritask.onnx: [[1, 2], [1, 5], [1, 1, 28, 28]]
-[TriTask INT8] acc=100.0% bal=100.0% sub=100.0% pix_auroc=0.9988 cos=0.9992
-编译完成 [mix_int16]: part_cls_tritask_mix16.kmodel (867.86 KB)
-[TriTask Mix16] size=867.86KB acc=100.0% sub=100.0% pix_auroc=0.9988 cos=0.9994
-编译完成 [int8]: part_multicat.kmodel (776.41 KB)
-[MultiCat INT8 (本地3品类留出)] size=776.41KB acc=95.41% bal=97.02% cat_acc=100.0% pix_auroc=0.9965 cos=0.9444
-编译完成 [int8]: patchcore_feat.kmodel (761.83 KB)
-[PatchCore INT8] size=761.83KB avg_img_auroc=0.7756 avg_pix_auroc=0.8621 cos=0.9001
-全部模型编译与 Simulator 全量评测完成，报告已同步！
+编译完成 [int8]: part_uni16.kmodel (779.12 KB, calib=64)
+  [Simulator 进度] 759/759
+[Uni16 Simulator 输出张量序] [[1, 2], [1, 16], [1, 1, 28, 28]]
+[Uni16 INT8 全 16 域] size=779.12KB | acc=92.49% | bal=92.6% | dom=100.0% | pix_auc=0.9761 | cos=0.9954
+编译完成 [int8]: patchcore_feat.kmodel (761.83 KB, calib=64)
+[PatchCore v4 Simulator] 并发推理总帧数: 914 (workers=8)
+  [Simulator 进度] 914/914
+[PatchCore v4 INT8] size=761.83KB | avg_img=0.885 | avg_pix=0.9251 | cos=0.9945
+v4.0 全 16 域编译与 Simulator 验证完成，已无损合并写入 eval_report.json 与前端报告！
 \end{Verbatim}
 \end{terminalbox}
 
@@ -593,12 +601,12 @@ MVTec AD 同步完成: 图像总计 2266 张, 像素级掩码 617 张
 \subsection{PC 展示平台启动与 DNK230D 真机部署步骤}
 
 \begin{enumerate}[leftmargin=2em, itemsep=2pt, topsep=2pt]
-  \item \textbf{部署全套件 \code{.kmodel} 至开发板 SD 卡}：将 \code{k230d\_ai/out/} 中编译好的端侧模型按需拷贝至开发板 MicroSD 卡 \code{/sdcard/models/} 目录：
+  \item \textbf{部署全套件 \code{.kmodel} 至开发板 SD 卡}：将 \code{k230d\_ai/out/} 中编译好的端侧模型拷贝至开发板 MicroSD 卡 \code{/sdcard/models/} 目录：
   \begin{itemize}[leftmargin=1.5em]
-    \item \code{part\_cls.kmodel}（即 \code{part\_cls\_tritask.kmodel}，$776.13\,\text{KB}$ INT8，默认激活，输出良/不良、5 细类与热图）；
-    \item \code{part\_multicat.kmodel}（$776.41\,\text{KB}$ INT8，需切 6 品类通用检测时重命名为 \code{part\_cls.kmodel}）；
-    \item \code{patchcore\_feat.kmodel}（$761.83\,\text{KB}$ INT8，配合网页按钮「模式: PatchCore」免重启在线切换）；
-    \item \code{part\_cls\_tritask\_mix16.kmodel}（$867.86\,\text{KB}$ Mix16 精度对照备份）。
+    \item \code{part\_cls.kmodel}（即 \code{part\_cls\_tritask.kmodel}，$776.13\,\text{KB}$ INT8，\code{CMD:MODEL:tritask} 默认激活）；
+    \item \code{part\_uni16.kmodel}（$779.12\,\text{KB}$ INT8，16 域通用模型，网页点击 \code{Uni16 (16域)} 即可免重启热切换）；
+    \item \code{patchcore\_feat.kmodel}（$761.83\,\text{KB}$ INT8，v4 对比微调特征器，点击 \code{PatchCore} 在线切换）；
+    \item \code{part\_cls\_custom.kmodel}（通过 \code{finetune\_custom.py --compile-kmodel} 生成，点击 \code{真机微调} 即刻推送激活）。
   \end{itemize}
   \item \textbf{启动本地上位机服务}：双击项目下的 \code{web\_showcase/启动展示网站.bat}，或直接在项目根目录执行：
   \begin{terminalbox}{PowerShell — 启动本地服务 (:8090)}
@@ -609,11 +617,12 @@ uv run --with pyserial python web_showcase/server.py
 \end{Verbatim}
   \end{terminalbox}
   \item \textbf{硬件连接与一键联机}：使用 Type-C 数据线将电脑连接至 DNK230D \textbf{侧边 USB-CDC 串口}（务必先关闭 CanMV IDE）；若产线需要气吹剔除，将光耦继电器信号线接入 \code{GPIO42}（NG 剔除）/ \code{GPIO43}（OK 放行）并开启「PLC 剔除」。在浏览器打开 \code{http://127.0.0.1:8090}，选择端口点击 \textbf{「连接 (COM9)」}，\code{server.py} 将优先尝试 \code{921600\,bps} 高速连接并自动拉起板端脚本。
-  \item \textbf{标准件标定与 PatchCore 现场自学习}：
+  \item \textbf{标准件标定、四引擎切换与真机闭环微调}：
     \begin{itemize}[leftmargin=1.5em]
-      \item \textbf{TriTask 融合模式}：将标准件放入 ROI 框后按 \code{KEY0} 标定几何模板，点击「KPU: 开」，画面将叠加橙色热图位置框与 5 细类诊断标签；
-      \item \textbf{PatchCore 零样本模式}：点击网页「模式: PatchCore」并多次将全新零件正常品放稳按 \code{KEY0}（或「注册原型」），采集 $8\sim16$ 帧正常样本建立 $32\,\text{KB}$ 原型库后即可直接上线检出异常件；
-      \item \textbf{离线评测}：无需连接开发板时，可在「评测」页签运行 20 样本基准评测（$100.0\%$）或导入 \code{dataset\_samples/mvtec\_metal\_nut/} 测试；在「工程」页签切换 3 个实测模型页签查阅全部指标。
+      \item \textbf{四模型在线热切换}：在检测台点击 \code{TriTask / Uni16 (16域) / 真机微调 / PatchCore} 按钮即向板端下发 \code{CMD:MODEL:*}；
+      \item \textbf{PatchCore v4 零样本冷启动}：切换至 \code{PatchCore} 后对新零件良品连续按 \code{KEY0}（或「注册原型」），采集 $8\sim16$ 帧建库（仅占 $16\sim32\,\text{KB}$ RAM）即可直接检出异常；
+      \item \textbf{真机画廊复核与增量重训}：在「画廊」逐张点击 \code{标OK / 标NG / 排除} 后点击「导出真机训练集」，在根目录执行 \code{python k230d\_ai/finetune\_custom.py --compile-kmodel} 即以 16 域基座 \code{industrial\_backbone.pt} 增量微调并输出新版 \code{part\_cls\_custom.kmodel}；
+      \item \textbf{离线评测}：在「评测」页签可运行 20 样本基准评测（$100.0\%$）；在「工程」页签切换 3 页签模型档案（含 16 域全集与 \code{screw} 对齐消融）查阅全部指标。
     \end{itemize}
 \end{enumerate}
 

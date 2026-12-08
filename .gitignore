@@ -25,6 +25,10 @@ k230d_ai/out/val_npy/
 k230d_ai/out/calib_*_npy/
 k230d_ai/out/val_*_npy/
 k230d_ai/out/patchcore_npy/
+k230d_ai/out/calib_custom_npy/
+k230d_ai/out/eval_pack_v4.zip
+k230d_ai/out/eval_pack_cache/
+k230d_ai/out/eval_pack_stage/
 k230d_ai/out/*_manifest.json
 k230d_ai/out/val_manifest.json
 k230d_ai/out/sim_heatmaps/

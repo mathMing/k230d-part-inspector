@@ -15,6 +15,7 @@ import hashlib
 import json
 import mimetypes
 import os
+import shutil
 import struct
 import threading
 import time
@@ -36,7 +37,7 @@ CSV_HEADERS = [
     "area", "perim", "circularity", "aspect", "seg_cnt",
     "defects", "cycle_ms", "image_file", "source",
     "pose_dx", "pose_dy", "pose_deg", "ai_label", "ai_conf",
-    "ai_subtype", "anomaly_score", "ai_mode"
+    "ai_subtype", "anomaly_score", "ai_mode", "human_label"
 ]
 
 ARCHIVE_LOCK = threading.Lock()
@@ -210,7 +211,7 @@ def seed_initial_demo_data():
             svg_content = _make_svg_snapshot(code, st, rsn, dbox, segs)
             with open(os.path.join(IMAGES_DIR, img_name), "w", encoding="utf-8") as imgf:
                 imgf.write(svg_content)
-            writer.writerow([sid, code, ts, st, rsn, area, perim, circ, asp, segs, defs, cyc, img_name, "demo", 0, 0, 0.0, "GEO_ONLY", 0.0, "", 0.0, "tritask"])
+            writer.writerow([sid, code, ts, st, rsn, area, perim, circ, asp, segs, defs, cyc, img_name, "demo", 0, 0, 0.0, "GEO_ONLY", 0.0, "", 0.0, "tritask", ""])
 
 
 def read_records():
@@ -248,6 +249,7 @@ def read_records():
                         "ai_subtype": row.get("ai_subtype") or "",
                         "anomaly_score": float(row.get("anomaly_score") or 0.0),
                         "ai_mode": row.get("ai_mode") or "tritask",
+                        "human_label": row.get("human_label") or "",
                     })
                 except ValueError:
                     continue
@@ -309,6 +311,7 @@ def append_archive_record(payload):
             "ai_subtype": str(payload.get("ai_subtype", "") or "")[:16],
             "anomaly_score": round(float(payload.get("anomaly_score", 0.0) or 0.0), 4),
             "ai_mode": str(payload.get("ai_mode", "tritask") or "tritask")[:16],
+            "human_label": str(payload.get("human_label", "") or "")[:16],
         }
 
         with open(CSV_PATH, "a", newline="", encoding="utf-8") as f:
@@ -316,6 +319,112 @@ def append_archive_record(payload):
             writer.writerow([row_dict[k] for k in CSV_HEADERS])
 
         return row_dict
+
+
+def update_record_human_label(seq_id, human_label):
+    ensure_storage()
+    try:
+        target_id = int(seq_id)
+    except Exception:
+        return {"ok": False, "message": "无效的流水号 seq_id"}
+    lbl = str(human_label or "").strip().upper()
+    if lbl not in ("OK", "NG", "EXCLUDE", ""):
+        return {"ok": False, "message": f"不支持的复核标签: {lbl}"}
+
+    updated = False
+    with ARCHIVE_LOCK:
+        with open(CSV_PATH, "r", newline="", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        with open(CSV_PATH, "w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow(CSV_HEADERS)
+            for row in rows:
+                try:
+                    if int(row.get("seq_id", 0)) == target_id:
+                        row["human_label"] = lbl
+                        updated = True
+                except Exception:
+                    pass
+                writer.writerow([row.get(h, "") for h in CSV_HEADERS])
+    if not updated:
+        return {"ok": False, "message": f"未找到流水号 #{target_id}"}
+    return {"ok": True, "seq_id": target_id, "human_label": lbl}
+
+
+def export_custom_dataset(include_unreviewed_real=True):
+    ensure_storage()
+    custom_dir = os.path.join(PROJECT_ROOT, "datasets", "custom_board")
+    good_dir = os.path.join(custom_dir, "good")
+    ng_dir = os.path.join(custom_dir, "ng")
+    os.makedirs(good_dir, exist_ok=True)
+    os.makedirs(ng_dir, exist_ok=True)
+    for d in (good_dir, ng_dir):
+        for fn in os.listdir(d):
+            if fn.lower().endswith((".jpg", ".jpeg", ".png")):
+                try:
+                    os.remove(os.path.join(d, fn))
+                except OSError:
+                    pass
+
+    manifest = []
+    ok_cnt = 0
+    ng_cnt = 0
+    skip_cnt = 0
+    records = read_records()
+    for r in records:
+        h = (r.get("human_label") or "").strip().upper()
+        if h == "EXCLUDE":
+            skip_cnt += 1
+            continue
+        img_file = r.get("image_file") or ""
+        if not img_file or img_file.lower().endswith(".svg"):
+            skip_cnt += 1
+            continue
+        src_path = os.path.join(IMAGES_DIR, img_file)
+        if not os.path.isfile(src_path):
+            skip_cnt += 1
+            continue
+        if h in ("OK", "NG"):
+            final_lbl = h
+        elif include_unreviewed_real:
+            final_lbl = "OK" if r.get("status") == "OK" else "NG"
+        else:
+            skip_cnt += 1
+            continue
+        dst_dir = good_dir if final_lbl == "OK" else ng_dir
+        dst_name = f"seq_{int(r['seq_id']):05d}_{os.path.basename(img_file)}"
+        shutil.copy2(src_path, os.path.join(dst_dir, dst_name))
+        if final_lbl == "OK":
+            ok_cnt += 1
+        else:
+            ng_cnt += 1
+        manifest.append({
+            "seq_id": r["seq_id"],
+            "file": f"{'good' if final_lbl == 'OK' else 'ng'}/{dst_name}",
+            "label": 0 if final_lbl == "OK" else 1,
+            "human_label": h,
+            "source": r.get("source", ""),
+        })
+
+    manifest_path = os.path.join(custom_dir, "manifest.json")
+    with open(manifest_path, "w", encoding="utf-8") as mf:
+        json.dump({
+            "good_count": ok_cnt,
+            "ng_count": ng_cnt,
+            "skipped": skip_cnt,
+            "items": manifest,
+        }, mf, ensure_ascii=False, indent=2)
+
+    return {
+        "ok": True,
+        "good_count": ok_cnt,
+        "ng_count": ng_cnt,
+        "skipped": skip_cnt,
+        "total": ok_cnt + ng_cnt,
+        "out_dir": custom_dir,
+        "cli_cmd": "python k230d_ai/finetune_custom.py --compile-kmodel",
+        "message": f"已导出真机微调集: 良品 {ok_cnt} 张 + 缺陷 {ng_cnt} 张 (过滤 {skip_cnt} 条)",
+    }
 
 
 def sync_from_k230d_board(port="COM9"):
@@ -883,6 +992,16 @@ class ShowcaseHandler(SimpleHTTPRequestHandler):
         if parsed == "/api/remote-cmd":
             cmd = str(payload.get("cmd", "")).strip()
             return self._send_json(STREAM_RECEIVER.send_cmd(cmd))
+
+        if parsed == "/api/review-record":
+            res = update_record_human_label(payload.get("seq_id"), payload.get("human_label", ""))
+            if res.get("ok"):
+                broadcast_ws_state("review-record")
+            return self._send_json(res, status=200 if res.get("ok") else 400)
+
+        if parsed == "/api/export-dataset":
+            include_unrev = bool(payload.get("include_unreviewed_real", True))
+            return self._send_json(export_custom_dataset(include_unreviewed_real=include_unrev))
 
         if parsed == "/api/reset-demo":
             with ARCHIVE_LOCK:

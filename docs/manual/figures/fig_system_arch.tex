@@ -1,6 +1,6 @@
 % Core Claim: DNK230D edge vision+KPU multi-engine node streams 921600bps telemetry & crops to a PC host while receiving real-time CMD controls.
 % Archetype & Tier: D Horizontal 3-Stage Architecture (Edge -> USB Bridge -> PC Host) | Medium | Print width 15.5cm
-% Evidence Hierarchy: Hero = KPUHybridClassifier (TriTask INT8 776KB / MultiCat / PatchCore-Lite); Supporting = Edge CV pipeline, USB bridge, PC host stack.
+% Evidence Hierarchy: Hero = KPUHybridClassifier (TriTask 776KB / Uni16 779KB / PatchCore v4 762KB); Supporting = Edge CV pipeline, USB bridge, PC host stack.
 % Deletion Test: Removing any sub-box breaks traceability of CHN1/KPU/USB/WS/Vue data flow; zero duplicate strips present.
 
 \documentclass[tikz,border=18pt]{standalone}
@@ -102,8 +102,8 @@
    {\footnotesize\color{inkSub} 质心主轴配准 ($0.85\times$ 门控)\\[-1pt]Canny 边缘 + Blob 量测 + LSD 棱边}};
 
 \node[hero_box, text width=\edgeW, align=center, below=0.44cm of geo] (kpu)
-  {\textbf{4. KPUHybridClassifier (INT8 多引擎)}\\
-   {\footnotesize\color{inkSub} TriTask (776\,KB): 100\% · Pix-AUC 0.9988\\[-1pt]MultiCat 6 品类 (776\,KB) · PatchCore (32\,KB 库)}};
+  {\textbf{4. KPUHybridClassifier (INT8 四模式)}\\
+   {\footnotesize\color{inkSub} TriTask (776\,KB) · Uni16 16域 (779\,KB)\\[-1pt]PatchCore v4 (762\,KB) · 真机微调 Custom}};
 
 \node[blue_node, text width=\edgeW, align=center, below=0.44cm of kpu] (out)
   {\textbf{5. 端侧 HUD 显示与工控联动}\\
@@ -124,7 +124,7 @@
 \node[gold_node, text width=\bridgeW, align=center, anchor=south west] (rx_dn)
   at (bridge_x |- out.south)
   {\textbf{下行实时遥控协议 (CMD:*)}\\
-   {\footnotesize\color{inkSub} K0/K1 标定抓拍 / AI 与 PCORE 切换\\[-1pt]FAST 双通道 / FPS / PLC 脉冲触发}};
+   {\footnotesize\color{inkSub} K0/K1 抓拍 · \texttt{CMD:MODEL:*} 四模型切换\\[-1pt]FAST 双通道 / 180\,ms / PLC 脉冲}};
 
 % ---- Right Column: PC Host Platform (:8090), symmetric top/bottom with Left Column ----
 \coordinate (host_x) at ($(tx_up.east)+(2.25cm,0)$);
@@ -136,13 +136,13 @@
 \node[blue_node, text width=\hostW, align=center, anchor=south west] (vue)
   at (host_x |- out.south)
   {\textbf{Vue 3 + Naive UI 蓝白工作台}\\
-   {\footnotesize\color{inkSub} 5 大功能视图 + 进阶遥控\\[-1pt]TriTask / MultiCat / PatchCore 模型档案}};
+   {\footnotesize\color{inkSub} 5 大功能视图 + 四引擎热切换遥控\\[-1pt]图库复核导出 + 16域/PatchCore v4 档案}};
 
 % Equally spaced middle host cards between srv and vue
 \node[grey_node, text width=\hostW, align=center] (store)
   at ($(srv)!0.34!(vue)$)
-  {\textbf{本机持久化留证台账}\\
-   {\footnotesize\color{inkSub} qc\_log.csv (含细类/异常分) + JPEG 原图}};
+  {\textbf{本机留证与真机微调闭环}\\
+   {\footnotesize\color{inkSub} \texttt{qc\_log.csv} + JPEG $\rightarrow$ \texttt{custom\_board}\\[1.5pt]\texttt{finetune\_custom.py} 基座增量微调}};
 
 \node[purple_node, text width=\hostW, align=center] (ws)
   at ($(srv)!0.68!(vue)$)

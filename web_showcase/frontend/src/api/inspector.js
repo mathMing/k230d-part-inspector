@@ -42,5 +42,17 @@ export const inspectorApi = {
   clearAll: () =>
     requestJson("/api/clear-all", { method: "POST" }),
   resetDemo: () =>
-    requestJson("/api/reset-demo", { method: "POST" })
+    requestJson("/api/reset-demo", { method: "POST" }),
+  reviewRecord: (seq_id, human_label) =>
+    requestJson("/api/review-record", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ seq_id, human_label })
+    }),
+  exportDataset: (include_unreviewed_real = true) =>
+    requestJson("/api/export-dataset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ include_unreviewed_real })
+    })
 };

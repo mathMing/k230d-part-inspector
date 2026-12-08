@@ -86,6 +86,8 @@ CONFIG = {
     "preview_interval_ms": 650,     # 网页端实时投屏预览间隔（160x120 轻量图 ~2.5KB）
     "preview_quality": 35,
     "kmodel_path": "/sdcard/models/part_cls.kmodel",            # 可选 K230 KPU 三合一/分类模型路径
+    "uni16_kmodel_path": "/sdcard/models/part_uni16.kmodel",    # 16 域工业统一预训练通用模型
+    "custom_kmodel_path": "/sdcard/models/part_cls_custom.kmodel",  # 真机闭环微调专精模型
     "patchcore_kmodel_path": "/sdcard/models/patchcore_feat.kmodel",  # PatchCore-Lite 无监督特征模型
     "ai_ng_thresh": 0.55,
     "ai_map_thresh": 0.45,
@@ -330,10 +332,22 @@ class KPUHybridClassifier:
     """
 
     SUBTYPES = ("GOOD", "BENT", "COLOR", "FLIP", "SCRATCH", "CAT5")
+    DOMAINS16 = (
+        "BOTTLE", "CABLE", "CAPSULE", "CARPET", "GRID",
+        "HAZELNUT", "LEATHER", "METAL_NUT", "PILL", "SCREW",
+        "TILE", "TOOTHBRUSH", "TRANSISTOR", "WOOD", "ZIPPER", "KOLEKTOR",
+    )
 
     def __init__(self, kmodel_path, pcore_path=None):
         self.tritask_path = kmodel_path
         self.pcore_path = pcore_path or CONFIG["patchcore_kmodel_path"]
+        self.model_paths = {
+            "tritask": self.tritask_path,
+            "uni16": CONFIG["uni16_kmodel_path"],
+            "custom": CONFIG["custom_kmodel_path"],
+            "pcore": self.pcore_path,
+        }
+        self.active_model_key = "tritask"
         self.mode = "TRITASK"
         self.ready = False
         self.enabled = False
@@ -379,20 +393,28 @@ class KPUHybridClassifier:
             self.enabled = False
             return False
 
-    def switch_mode(self, mode):
-        target = "PATCHCORE" if mode == "PATCHCORE" else "TRITASK"
-        if target == self.mode and self.ready:
+    def switch_model(self, model_key):
+        key = str(model_key or "tritask").strip().lower()
+        if key in ("patchcore", "pcore"):
+            key = "pcore"
+        if key not in self.model_paths:
+            key = "tritask"
+        target_mode = "PATCHCORE" if key == "pcore" else "TRITASK"
+        if key == self.active_model_key and self.mode == target_mode and self.ready:
             return True
-        path = self.pcore_path if target == "PATCHCORE" else self.tritask_path
-        ok = self._load_model(path)
-        if ok:
-            self.mode = target
+        path = self.model_paths[key]
+        if self._load_model(path):
+            self.active_model_key = key
+            self.mode = target_mode
             return True
-        # 切换失败时尽量恢复原有模式，确保不丢模型
-        if target != "TRITASK":
+        if key != "tritask":
             self._load_model(self.tritask_path)
+            self.active_model_key = "tritask"
             self.mode = "TRITASK"
         return False
+
+    def switch_mode(self, mode):
+        return self.switch_model("pcore" if mode == "PATCHCORE" else "tritask")
 
     def enable_fast_channel(self, sensor, enable=True):
         if not enable:
@@ -719,7 +741,14 @@ class KPUHybridClassifier:
                     if float(sub_logits[idx]) > best_v:
                         best_v = float(sub_logits[idx])
                         best_i = idx
-                ai_subtype = self.SUBTYPES[best_i] if best_i < len(self.SUBTYPES) else "SUB_{}".format(best_i)
+                if len(sub_logits) == 16 and best_i < len(self.DOMAINS16):
+                    ai_subtype = self.DOMAINS16[best_i]
+                elif len(sub_logits) == 2:
+                    ai_subtype = "GOOD" if best_i == 0 else "DEFECT"
+                elif best_i < len(self.SUBTYPES):
+                    ai_subtype = self.SUBTYPES[best_i]
+                else:
+                    ai_subtype = "SUB_{}".format(best_i)
 
                 out2 = self.kpu.get_output_tensor(2)
                 raw_map = out2.to_numpy()
@@ -733,7 +762,7 @@ class KPUHybridClassifier:
                 "ai_ok": ai_ok, "ai_label": ai_label, "ai_subtype": ai_subtype,
                 "ai_conf": ai_conf, "anomaly_score": anomaly_score,
                 "ai_ms": float(time.ticks_diff(time.ticks_ms(), t0)),
-                "ai_mode": "TRITASK" if n_out >= 3 else "BINARY",
+                "ai_mode": self.active_model_key.upper() if n_out >= 3 else "BINARY",
                 "heat_boxes": heat_boxes,
             }
         except Exception:
@@ -1355,8 +1384,12 @@ def main():
                 ok_sw = ai_engine.switch_mode("PATCHCORE")
                 print("PatchCore 无监督自学习模式:", "已加载" if ok_sw else "未检测到 patchcore_feat.kmodel，保留三合一")
             elif remote_cmd == "CMD:PCORE_OFF":
-                ai_engine.switch_mode("TRITASK")
+                ai_engine.switch_model("tritask")
                 print("AI 引擎切换回 TRITASK 模式")
+            elif remote_cmd.startswith("CMD:MODEL:"):
+                mkey = remote_cmd[10:].strip().lower()
+                ok_sw = ai_engine.switch_model(mkey)
+                print("热切换端侧模型:", mkey, "->", "成功" if ok_sw else "缺失目标模型，保留安全模型")
             elif remote_cmd == "CMD:PCORE_REG":
                 if ai_engine.mode != "PATCHCORE":
                     ai_engine.switch_mode("PATCHCORE")

@@ -4,9 +4,12 @@
       <div class="toolbar-left">
         <span class="toolbar-title">缺陷与检测样本取证图库</span>
         <span class="toolbar-sep">|</span>
-        <span class="toolbar-meta">当前匹配 {{ filteredRecords.length }} 帧</span>
+        <span class="toolbar-meta">当前匹配 {{ filteredRecords.length }} 帧 · 已复核 {{ reviewedCount }} 帧</span>
       </div>
       <div class="filter-group">
+        <n-button size="tiny" type="primary" ghost :loading="exportingDataset" @click="handleExportDataset">
+          导出真机训练集
+        </n-button>
         <button
           v-for="opt in filters"
           :key="opt.value"
@@ -36,6 +39,9 @@
           <span class="badge-status" :class="item.status === 'OK' ? 'ok' : 'ng'">
             {{ item.status || "NG" }}
           </span>
+          <span v-if="item.human_label" class="badge-review" :class="reviewBadgeClass(item.human_label)">
+            人工:{{ item.human_label }}
+          </span>
           <span class="badge-source">{{ item.source === "k230d" ? "K230D" : "WEB" }}</span>
         </div>
         <div class="frame-meta">
@@ -47,6 +53,29 @@
             <span>面积 {{ item.area ?? "--" }}</span>
             <span>圆度 {{ Number(item.circularity || 0).toFixed(2) }}</span>
             <span>{{ Number(item.cycle_ms || 0).toFixed(1) }} ms</span>
+          </div>
+          <div class="review-actions" @click.stop>
+            <button
+              class="rev-btn ok"
+              :class="{ active: item.human_label === 'OK' }"
+              @click="submitReview(item, 'OK')"
+            >
+              标OK
+            </button>
+            <button
+              class="rev-btn ng"
+              :class="{ active: item.human_label === 'NG' }"
+              @click="submitReview(item, 'NG')"
+            >
+              标NG
+            </button>
+            <button
+              class="rev-btn skip"
+              :class="{ active: item.human_label === 'EXCLUDE' }"
+              @click="submitReview(item, 'EXCLUDE')"
+            >
+              排除
+            </button>
           </div>
         </div>
       </div>
@@ -60,16 +89,66 @@
 
 <script setup>
 import { computed, ref } from "vue";
-import { NModal } from "naive-ui";
+import { NButton, NModal, useMessage } from "naive-ui";
+import { inspectorApi } from "../api/inspector";
 
 const props = defineProps({
   records: { type: Array, default: () => [] },
 });
+const emit = defineEmits(["reviewed"]);
 
+const message = useMessage();
 const filter = ref("ALL");
 const previewOpen = ref(false);
 const previewSrc = ref("");
 const previewTitle = ref("");
+const exportingDataset = ref(false);
+
+const reviewedCount = computed(
+  () => props.records.filter((r) => r.human_label && r.human_label !== "EXCLUDE").length
+);
+
+function reviewBadgeClass(lbl) {
+  if (lbl === "OK") return "ok";
+  if (lbl === "NG") return "ng";
+  return "skip";
+}
+
+async function submitReview(item, label) {
+  const nextLabel = item.human_label === label ? "" : label;
+  const seqId = Number(item.seq_id || item.id || 0);
+  if (!seqId) {
+    message.warning("该条目缺少 seq_id，暂无法持久化复核标签");
+    return;
+  }
+  try {
+    const res = await inspectorApi.reviewRecord(seqId, nextLabel);
+    if (res?.ok) {
+      message.success(res.message || "复核标签已保存");
+      emit("reviewed");
+    } else {
+      message.warning(res?.message || "保存复核标签失败");
+    }
+  } catch (err) {
+    message.error("保存复核标签失败: " + (err?.message || "网络异常"));
+  }
+}
+
+async function handleExportDataset() {
+  exportingDataset.value = true;
+  try {
+    const res = await inspectorApi.exportDataset(true);
+    if (res?.ok) {
+      message.success(res.message || `已导出 OK ${res.good_count ?? 0} / NG ${res.ng_count ?? 0}`);
+    } else {
+      message.warning(res?.message || "导出真机训练集失败");
+    }
+  } catch (err) {
+    message.error("导出真机训练集失败: " + (err?.message || "网络异常"));
+  } finally {
+    exportingDataset.value = false;
+  }
+}
 
 const filters = [
   { label: "全部帧", value: "ALL" },
@@ -287,5 +366,67 @@ function openPreview(item) {
   border-radius: 2px;
   border: 1px solid #d5dfee;
   display: block;
+}
+
+.badge-review {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  padding: 2px 6px;
+  font-family: var(--font-num);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #ffffff;
+  border-radius: 2px;
+}
+
+.badge-review.ok {
+  background: #0284c7;
+}
+
+.badge-review.ng {
+  background: #b91c1c;
+}
+
+.badge-review.skip {
+  background: #64748b;
+}
+
+.review-actions {
+  display: flex;
+  gap: 5px;
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px dashed #e2e8f0;
+}
+
+.rev-btn {
+  flex: 1;
+  height: 22px;
+  border: 1px solid #cbd7ea;
+  border-radius: 2px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rev-btn.ok.active {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+}
+
+.rev-btn.ng.active {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+.rev-btn.skip.active {
+  background: #475569;
+  border-color: #475569;
+  color: #ffffff;
 }
 </style>

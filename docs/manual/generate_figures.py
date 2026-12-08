@@ -333,36 +333,31 @@ def gen_multicat_and_quant(out_dir: Path, report: dict):
     ax1.grid(axis="y", alpha=0.65)
     ax1.legend(loc="lower left", fontsize=7.8, frameon=True, edgecolor="#CBD5E1")
 
-    mc = suite["multicat"]
-    cats = mc["categories"]
-    fp32_sub = mc["fp32_metrics"]["per_subtype"]
-    int8_sub = mc["int8_metrics"]["per_subtype"]
-    fp32_vals = [fp32_sub[c]["accuracy"] for c in cats]
-    int8_vals = [int8_sub[c]["accuracy"] if c in int8_sub else 0.0 for c in cats]
+    uni = suite["uni16"]
+    doms = uni["domains"]
+    fp32_sub = uni["fp32_metrics"]["per_subtype"]
+    int8_sub = uni["int8_metrics"]["per_subtype"]
+    fp32_vals = [fp32_sub[d]["accuracy"] for d in doms]
+    int8_vals = [int8_sub[d]["accuracy"] for d in doms]
 
-    xc = np.arange(len(cats))
-    wc = 0.34
-    b_fp = ax2.bar(xc - wc/2, fp32_vals, width=wc, color="#3B82F6", edgecolor="#1D4ED8", linewidth=0.7,
-                   label=f"L4 FP32 (6品类 n=245, 均 {mc['fp32_metrics']['accuracy']}%)")
-    b_i8 = ax2.bar(xc + wc/2, int8_vals, width=wc, color="#16A34A", edgecolor="#15803D", linewidth=0.7, hatch="///",
-                   label=f"INT8 Simulator ({mc['size_kb']} KB, 本地3类 {mc['int8_metrics']['accuracy']}%)")
-    for b in b_fp:
-        v = b.get_height()
-        ax2.text(b.get_x() + b.get_width()/2 - 0.03, v + 1.2, f"{v:.1f}%", ha="center", va="bottom", fontsize=7.1)
-    for b, c in zip(b_i8, cats):
-        v = b.get_height()
-        if c in int8_sub:
-            ax2.text(b.get_x() + b.get_width()/2 + 0.04, v + 1.2, f"{v:.1f}%", ha="center", va="bottom", fontsize=7.1, color="#15803D", fontweight="bold")
-        else:
-            ax2.text(b.get_x() + b.get_width()/2, 4.0, "未缓存", ha="center", va="bottom", fontsize=7.0, color="#64748B", rotation=90)
+    xc = np.arange(len(doms))
+    wc = 0.36
+    ax2.bar(xc - wc/2, fp32_vals, width=wc, color="#3B82F6", edgecolor="#1D4ED8", linewidth=0.6,
+            label=f"L4 FP32 (全16域 n=1523, 均 {uni['fp32_metrics']['accuracy']}%)")
+    ax2.bar(xc + wc/2, int8_vals, width=wc, color="#16A34A", edgecolor="#15803D", linewidth=0.6, hatch="///",
+            label=f"INT8 Simulator ({uni['size_kb']} KB, 全16域 n=759, 均 {uni['int8_metrics']['accuracy']}%)")
+    for idx_d, (vf, vi) in enumerate(zip(fp32_vals, int8_vals)):
+        ax2.text(idx_d, max(vf, vi) + 1.4, f"{vi:.1f}%", ha="center", va="bottom",
+                 fontsize=6.4, color="#15803D", fontweight="bold", rotation=90)
 
-    ax2.set_title("(b) 6 品类工业通用模型 MultiCatDefectNet 分品类实测")
+    short_labels = ["kol_sdd2" if d == "kolektor_sdd2" else d for d in doms]
+    ax2.set_title("(b) 16 域通用模型 MobileNetV2Uni16 分域 FP32 与 INT8 实测")
     ax2.set_xticks(xc)
-    ax2.set_xticklabels(cats, fontsize=9.0)
+    ax2.set_xticklabels(short_labels, fontsize=7.5, rotation=38, ha="right")
     ax2.set_ylabel("留出集准确率 (%)")
-    ax2.set_ylim(0, 128)
+    ax2.set_ylim(0, 136)
     ax2.grid(axis="y", alpha=0.65)
-    ax2.legend(loc="upper right", fontsize=7.8, frameon=True, edgecolor="#CBD5E1")
+    ax2.legend(loc="upper center", ncol=1, fontsize=7.4, frameon=True, edgecolor="#CBD5E1")
 
     fig.savefig(out_dir / "fig_multicat_and_quant.pdf")
     plt.close(fig)
@@ -372,37 +367,48 @@ def gen_patchcore_zeroshot(out_dir: Path, report: dict):
     pc = report["suite"]["patchcore"]
     fp32_eval = pc["fp32_eval"]
     int8_eval = pc["int8_eval"]["per_category"]
-    cats = ["bottle", "metal_nut", "screw"]
+    v3_i8 = pc.get("v3_baseline", {}).get("int8_eval", {}).get("per_category", {})
+    keys = ["bottle", "metal_nut", "transistor", "kolektor_sdd2", "screw", "screw_aligned"]
+    labels = ["bottle", "metal_nut", "transistor", "kolektor\nSDD2", "screw\n(未对齐)", "screw\n(主轴对齐)"]
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.8, 4.2), layout="constrained")
-    x = np.arange(len(cats))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.6, 4.4), layout="constrained")
+    x = np.arange(len(keys))
     w = 0.34
 
     for ax, key, title in [
-        (ax1, "image_auroc", "(a) 整图异常判别 Image-AUROC (Zero-Shot)"),
-        (ax2, "pixel_auroc", "(b) 局部异常热图定位 Pixel-AUROC (14×14)"),
+        (ax1, "image_auroc", "(a) 整图异常判别 Image-AUROC (Zero-Shot · 16张良品)"),
+        (ax2, "pixel_auroc", "(b) 局部异常定位 Pixel-AUROC (14×14 空间网格)"),
     ]:
-        v_fp = [fp32_eval[c][key] for c in cats]
-        v_i8 = [int8_eval[c][key] for c in cats]
-        b1 = ax.bar(x - w/2, v_fp, width=w, color="#3B82F6", edgecolor="#1D4ED8", linewidth=0.7, label="PyTorch FP32 (ONNX)")
+        v_fp = [fp32_eval[k][key] for k in keys]
+        v_i8 = [int8_eval[k][key] for k in keys]
+        b1 = ax.bar(x - w/2, v_fp, width=w, color="#3B82F6", edgecolor="#1D4ED8", linewidth=0.7, label="PatchCore v4 FP32")
         b2 = ax.bar(x + w/2, v_i8, width=w, color="#16A34A", edgecolor="#15803D", linewidth=0.7, hatch="///",
-                    label=f"nncase INT8 ({pc['size_kb']} KB · 32 KB 原型库)")
+                    label=f"v4 INT8 ({pc['size_kb']} KB · 16 KB 库)")
+        # 叠加 v3 基线对比点
+        v3_xs, v3_ys = [], []
+        for idx_k, k in enumerate(keys):
+            if k in v3_i8 and key in v3_i8[k]:
+                v3_xs.append(idx_k + w/2)
+                v3_ys.append(v3_i8[k][key])
+        if v3_xs:
+            ax.scatter(v3_xs, v3_ys, marker="D", s=34, color="#DC2626", zorder=5, label="v3 基线 INT8")
         for b in (*b1, *b2):
             v = b.get_height()
-            ax.text(b.get_x() + b.get_width()/2, v + 0.015, f"{v:.3f}", ha="center", va="bottom", fontsize=8.3, fontweight="bold")
+            ax.text(b.get_x() + b.get_width()/2, v + 0.015, f"{v:.3f}", ha="center", va="bottom",
+                    fontsize=6.9, fontweight="bold", rotation=90)
         ax.set_title(title)
         ax.set_xticks(x)
-        ax.set_xticklabels([f"{c}\n(16 张正常图建库)" for c in cats], fontsize=9.0)
+        ax.set_xticklabels(labels, fontsize=8.4)
         ax.set_ylabel("AUROC")
-        ax.set_ylim(0, 1.16)
+        ax.set_ylim(0, 1.32)
         ax.grid(axis="y", alpha=0.65)
-        ax.legend(loc="upper right", fontsize=8.0, frameon=True, edgecolor="#CBD5E1")
+        ax.legend(loc="upper right", ncol=2, fontsize=7.4, frameon=True, edgecolor="#CBD5E1")
 
-    ax1.annotate("screw 无旋转对齐导致\nImage-AUROC 受转角干扰\n→ 凸显本机位姿配准价值",
-                 xy=(2 + w/2, int8_eval["screw"]["image_auroc"] + 0.085), xytext=(1.32, 0.72),
+    ax1.annotate("FP32 主轴旋转对齐:\n0.573 → 0.774 (+0.201)\n(INT8 对细螺纹插值更敏感)",
+                 xy=(5 - w/2, fp32_eval["screw_aligned"]["image_auroc"] + 0.11), xytext=(3.65, 1.00),
                  arrowprops=dict(arrowstyle="->", color="#B45309", lw=1.1),
-                 fontsize=8.0, color="#92400E",
-                 bbox=dict(boxstyle="round,pad=0.3", fc="#FFFBEB", ec="#FDE68A"))
+                 fontsize=7.3, color="#92400E",
+                 bbox=dict(boxstyle="round,pad=0.28", fc="#FFFBEB", ec="#FDE68A"))
 
     fig.savefig(out_dir / "fig_patchcore_zeroshot.pdf")
     plt.close(fig)

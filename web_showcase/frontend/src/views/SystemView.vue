@@ -114,34 +114,34 @@
             </div>
           </template>
 
-          <!-- Tab 2: MultiCat 6 品类通用 -->
-          <template v-else-if="activeSuite === 'multicat'">
-            <div v-if="mcInfo" class="suite-pane">
+          <!-- Tab 2: Uni16 16 域工业通用模型 (兼容 fallback MultiCat 6品类) -->
+          <template v-else-if="activeSuite === 'uni16'">
+            <div v-if="uniInfo" class="suite-pane">
               <div class="model-kpi-grid">
                 <div class="model-kpi">
-                  <div class="mk-label">6 品类联合训练集</div>
-                  <div class="mk-val">{{ (mcInfo.categories || []).length }} 类工业件</div>
-                  <div class="mk-sub">真图训练 {{ mcInfo.train_real_size ?? "--" }} / 留出 {{ mcInfo.fp32_val_size ?? "--" }}</div>
+                  <div class="mk-label">{{ uniIs16 ? "16 域全集联合训练" : "6 品类联合训练集" }}</div>
+                  <div class="mk-val">{{ uniDomainCount }} 类工业域</div>
+                  <div class="mk-sub">真图训练 {{ uniInfo.train_real_size ?? "--" }} / 留出 {{ uniInfo.fp32_val_size ?? "--" }}</div>
                 </div>
                 <div class="model-kpi">
-                  <div class="mk-label">FP32 全量 6 品类</div>
-                  <div class="mk-val accent">{{ mcInfo.fp32_metrics?.accuracy ?? "--" }}%</div>
-                  <div class="mk-sub">品类 {{ mcInfo.fp32_metrics?.aux_accuracy ?? "--" }}% · Pix-AUC {{ mcInfo.fp32_metrics?.pixel_auroc ?? "--" }}</div>
+                  <div class="mk-label">FP32 全域验证</div>
+                  <div class="mk-val accent">{{ uniInfo.fp32_metrics?.accuracy ?? "--" }}%</div>
+                  <div class="mk-sub">域识别 {{ uniInfo.fp32_metrics?.aux_accuracy ?? "--" }}% · Pix-AUC {{ uniInfo.fp32_metrics?.pixel_auroc ?? "--" }}</div>
                 </div>
                 <div class="model-kpi">
-                  <div class="mk-label">INT8 端侧 ({{ mcLocalCatCount }} 类实测)</div>
-                  <div class="mk-val">{{ mcInfo.int8_metrics?.accuracy ?? "--" }}%</div>
-                  <div class="mk-sub">体积 {{ mcInfo.size_kb ?? "--" }} KB · 余弦 {{ mcInfo.int8_metrics?.mean_cosine_sim ?? "--" }}</div>
+                  <div class="mk-label">INT8 端侧 ({{ uniInt8Count }} 域实测)</div>
+                  <div class="mk-val">{{ uniInfo.int8_metrics?.accuracy ?? "--" }}%</div>
+                  <div class="mk-sub">体积 {{ uniInfo.size_kb ?? "--" }} KB · 余弦 {{ uniInfo.int8_metrics?.mean_cosine_sim ?? "--" }}</div>
                 </div>
                 <div class="model-kpi">
                   <div class="mk-label">INT8 像素定位</div>
-                  <div class="mk-val">{{ mcInfo.int8_metrics?.pixel_auroc ?? "--" }}</div>
-                  <div class="mk-sub">平衡准确率 {{ mcInfo.int8_metrics?.balanced_accuracy ?? "--" }}%</div>
+                  <div class="mk-val">{{ uniInfo.int8_metrics?.pixel_auroc ?? "--" }}</div>
+                  <div class="mk-sub">平衡准确率 {{ uniInfo.int8_metrics?.balanced_accuracy ?? "--" }}%</div>
                 </div>
               </div>
-              <div v-if="mcCategoryEntries.length" class="subtype-row">
+              <div v-if="uniDomainEntries.length" class="subtype-row">
                 <span
-                  v-for="cat in mcCategoryEntries"
+                  v-for="cat in uniDomainEntries"
                   :key="cat.name"
                   class="subtype-chip"
                   :class="{ warn: cat.accuracy < 80 }"
@@ -150,47 +150,57 @@
                 </span>
               </div>
               <div class="deploy-hint">
-                端侧通用文件: <code>/sdcard/models/part_multicat.kmodel</code>
+                端侧通用文件: <code>/sdcard/models/{{ uniIs16 ? "part_uni16.kmodel" : "part_multicat.kmodel" }}</code>
               </div>
             </div>
-            <div v-else class="model-empty">暂无 MultiCat 6 品类评测数据。</div>
+            <div v-else class="model-empty">暂无 Uni16 / MultiCat 评测数据。</div>
           </template>
 
-          <!-- Tab 3: PatchCore-Lite 零缺陷自学习 -->
+          <!-- Tab 3: PatchCore v4 度量学习与无监督零样本自学习 -->
           <template v-else>
             <div v-if="pcInfo" class="suite-pane">
               <div class="model-kpi-grid">
                 <div class="model-kpi">
-                  <div class="mk-label">特征维与体积</div>
+                  <div class="mk-label">特征维与体积 ({{ pcInfo.version === 'v4_metric_learning' ? 'v4 对比微调' : 'v3 基线' }})</div>
                   <div class="mk-val">{{ pcInfo.size_kb ?? "--" }} KB</div>
                   <div class="mk-sub">[1, {{ pcInfo.out_dim ?? 32 }}, 14, 14] · {{ (pcInfo.param_count || 0).toLocaleString() }} 参数</div>
                 </div>
                 <div class="model-kpi">
                   <div class="mk-label">INT8 均 Image-AUROC</div>
                   <div class="mk-val accent">{{ pcInfo.int8_eval?.avg_image_auroc ?? "--" }}</div>
-                  <div class="mk-sub">余弦相似度 {{ pcInfo.int8_eval?.mean_cosine_sim ?? "--" }}</div>
+                  <div class="mk-sub">
+                    余弦 {{ pcInfo.int8_eval?.mean_cosine_sim ?? "--" }}
+                    <template v-if="pcInfo.v3_baseline?.int8_eval?.avg_image_auroc">
+                      · v3基线 {{ pcInfo.v3_baseline.int8_eval.avg_image_auroc }}
+                    </template>
+                  </div>
                 </div>
                 <div class="model-kpi">
                   <div class="mk-label">INT8 均 Pixel-AUROC</div>
                   <div class="mk-val">{{ pcInfo.int8_eval?.avg_pixel_auroc ?? "--" }}</div>
-                  <div class="mk-sub">免缺陷标注 · 仅需 16 张良品建库</div>
+                  <div class="mk-sub">
+                    仅需 16 张良品建库
+                    <template v-if="pcInfo.v3_baseline?.int8_eval?.avg_pixel_auroc">
+                      · v3基线 {{ pcInfo.v3_baseline.int8_eval.avg_pixel_auroc }}
+                    </template>
+                  </div>
                 </div>
                 <div class="model-kpi">
-                  <div class="mk-label">板端注册流程</div>
-                  <div class="mk-val">KEY0 一键入库</div>
-                  <div class="mk-sub">支持 CMD:PCORE_REG / PCORE_ON</div>
+                  <div class="mk-label">screw 主轴对齐消融</div>
+                  <div class="mk-val">{{ screwAlignedLabel }}</div>
+                  <div class="mk-sub">支持 CMD:MODEL:pcore / KEY0 入库</div>
                 </div>
               </div>
               <div v-if="pcCategoryRows.length" class="quant-table">
                 <div class="qt-head qt-row">
-                  <span>品类</span>
+                  <span>测试域 (含消融)</span>
                   <span>FP32 Img</span>
                   <span>INT8 Img</span>
                   <span>INT8 Pix</span>
                   <span>原型 RAM</span>
                 </div>
                 <div v-for="c in pcCategoryRows" :key="c.cat" class="qt-row">
-                  <span class="qt-name">{{ c.cat }}</span>
+                  <span class="qt-name">{{ c.label }}</span>
                   <span>{{ c.fp32Img }}</span>
                   <span>{{ c.int8Img }}</span>
                   <span>{{ c.int8Pix }}</span>
@@ -198,10 +208,10 @@
                 </div>
               </div>
               <div class="deploy-hint">
-                端侧特征器: <code>/sdcard/models/patchcore_feat.kmodel</code>
+                端侧特征器: <code>/sdcard/models/patchcore_feat.kmodel</code> (支持 <code>CMD:MODEL:tritask|uni16|custom|pcore</code> 热切换)
               </div>
             </div>
-            <div v-else class="model-empty">暂无 PatchCore-Lite 评测数据。</div>
+            <div v-else class="model-empty">暂无 PatchCore 评测数据。</div>
           </template>
         </div>
         <div v-else class="model-empty">
@@ -248,8 +258,8 @@ const message = useMessage();
 const activeSuite = ref("tritask");
 const suiteTabs = [
   { key: "tritask", label: "TriTask 三合一" },
-  { key: "multicat", label: "MultiCat 6品类" },
-  { key: "patchcore", label: "PatchCore 零样本" },
+  { key: "uni16", label: "Uni16 16域全集" },
+  { key: "patchcore", label: "PatchCore v4" },
 ];
 
 const lineCount = computed(() => (props.boardCode ? props.boardCode.split("\n").length : 0));
@@ -258,7 +268,8 @@ const int8Metrics = computed(() => props.modelInfo?.kmodel?.int8_metrics || null
 const suiteObj = computed(() => props.modelInfo?.suite || {});
 const triInt8Size = computed(() => suiteObj.value?.tritask_int8?.size_kb || props.modelInfo?.kmodel?.size_kb || null);
 const triMix16Size = computed(() => suiteObj.value?.tritask_mix16?.size_kb || null);
-const mcInfo = computed(() => suiteObj.value?.multicat || null);
+const uniIs16 = computed(() => Boolean(suiteObj.value?.uni16));
+const uniInfo = computed(() => suiteObj.value?.uni16 || suiteObj.value?.multicat || null);
 const pcInfo = computed(() => suiteObj.value?.patchcore || null);
 
 const kmodelMetaLabel = computed(() => {
@@ -315,13 +326,26 @@ const subtypeEntries = computed(() => {
   return Object.entries(map).map(([name, info]) => ({ name, ...info }));
 });
 
-const mcCategoryEntries = computed(() => {
-  const map = mcInfo.value?.int8_metrics?.per_subtype || mcInfo.value?.fp32_metrics?.per_subtype || {};
+const uniDomainEntries = computed(() => {
+  const map = uniInfo.value?.int8_metrics?.per_subtype || uniInfo.value?.fp32_metrics?.per_subtype || {};
   return Object.entries(map).map(([name, info]) => ({ name, ...info }));
 });
-const mcLocalCatCount = computed(() => {
-  const map = mcInfo.value?.int8_metrics?.per_subtype || {};
-  return Object.keys(map).length || 3;
+const uniDomainCount = computed(() => (uniInfo.value?.domains || uniInfo.value?.categories || []).length || 16);
+const uniInt8Count = computed(() => {
+  const map = uniInfo.value?.int8_metrics?.per_subtype || {};
+  return Object.keys(map).length || (uniIs16.value ? 16 : 3);
+});
+
+const screwAlignedLabel = computed(() => {
+  const i8 = pcInfo.value?.int8_eval?.per_category || {};
+  const raw = i8.screw?.image_auroc;
+  const aln = i8.screw_aligned?.image_auroc;
+  if (raw !== undefined && aln !== undefined) return `${raw} -> ${aln}`;
+  const f32 = pcInfo.value?.fp32_eval || {};
+  if (f32.screw?.image_auroc !== undefined && f32.screw_aligned?.image_auroc !== undefined) {
+    return `${f32.screw.image_auroc} -> ${f32.screw_aligned.image_auroc}`;
+  }
+  return "主轴对齐对比";
 });
 
 const pcCategoryRows = computed(() => {
@@ -330,6 +354,7 @@ const pcCategoryRows = computed(() => {
   const cats = Array.from(new Set([...Object.keys(fp32Map), ...Object.keys(int8Map)]));
   return cats.map((cat) => ({
     cat,
+    label: cat === "screw_aligned" ? "screw (对齐)" : cat,
     fp32Img: fp32Map[cat]?.image_auroc ?? "--",
     int8Img: int8Map[cat]?.image_auroc ?? "--",
     int8Pix: int8Map[cat]?.pixel_auroc ?? "--",

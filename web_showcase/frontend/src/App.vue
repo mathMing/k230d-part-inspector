@@ -38,6 +38,7 @@
         <GalleryView
           v-if="activeTab === 'gallery'"
           :records="records"
+          @reviewed="refreshAll"
         />
         <EvalView
           v-if="activeTab === 'eval'"

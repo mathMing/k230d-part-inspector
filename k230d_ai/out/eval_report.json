@@ -404,66 +404,523 @@
     },
     "patchcore": {
       "file": "patchcore_feat.kmodel",
+      "version": "v4_metric_learning",
       "size_kb": 761.83,
       "param_count": 546624,
       "out_dim": 32,
       "fp32_eval": {
-        "metal_nut": {
-          "category": "metal_nut",
-          "bank_images": 16,
-          "bank_protos": 256,
-          "bank_ram_kb": 32.0,
-          "test_total": 115,
-          "image_auroc": 0.8959,
-          "pixel_auroc": 0.8199
-        },
         "bottle": {
+          "key": "bottle",
           "category": "bottle",
+          "aligned": false,
           "bank_images": 16,
           "bank_protos": 256,
           "bank_ram_kb": 32.0,
           "test_total": 83,
-          "image_auroc": 0.9984,
-          "pixel_auroc": 0.9669
+          "image_auroc": 1.0,
+          "pixel_auroc": 0.9702
+        },
+        "metal_nut": {
+          "key": "metal_nut",
+          "category": "metal_nut",
+          "aligned": false,
+          "bank_images": 16,
+          "bank_protos": 256,
+          "bank_ram_kb": 32.0,
+          "test_total": 115,
+          "image_auroc": 0.9985,
+          "pixel_auroc": 0.9781
+        },
+        "transistor": {
+          "key": "transistor",
+          "category": "transistor",
+          "aligned": false,
+          "bank_images": 16,
+          "bank_protos": 256,
+          "bank_ram_kb": 32.0,
+          "test_total": 100,
+          "image_auroc": 0.9608,
+          "pixel_auroc": 0.9009
+        },
+        "kolektor_sdd2": {
+          "key": "kolektor_sdd2",
+          "category": "kolektor_sdd2",
+          "aligned": false,
+          "bank_images": 16,
+          "bank_protos": 256,
+          "bank_ram_kb": 32.0,
+          "test_total": 200,
+          "image_auroc": 0.9745,
+          "pixel_auroc": 0.9938
         },
         "screw": {
+          "key": "screw",
           "category": "screw",
+          "aligned": false,
           "bank_images": 16,
           "bank_protos": 256,
           "bank_ram_kb": 32.0,
           "test_total": 160,
-          "image_auroc": 0.4841,
-          "pixel_auroc": 0.7234
+          "image_auroc": 0.5733,
+          "pixel_auroc": 0.8552
+        },
+        "screw_aligned": {
+          "key": "screw_aligned",
+          "category": "screw",
+          "aligned": true,
+          "bank_images": 16,
+          "bank_protos": 256,
+          "bank_ram_kb": 32.0,
+          "test_total": 160,
+          "image_auroc": 0.7741,
+          "pixel_auroc": 0.9398
         }
       },
       "int8_eval": {
-        "mean_cosine_sim": 0.9001,
-        "avg_image_auroc": 0.7756,
-        "avg_pixel_auroc": 0.8621,
+        "mean_cosine_sim": 0.9945,
+        "avg_image_auroc": 0.885,
+        "avg_pixel_auroc": 0.9251,
         "per_category": {
+          "bottle": {
+            "category": "bottle",
+            "aligned": false,
+            "bank_images": 16,
+            "bank_protos": 128,
+            "bank_ram_kb": 16.0,
+            "test_total": 83,
+            "image_auroc": 1.0,
+            "pixel_auroc": 0.963
+          },
           "metal_nut": {
+            "category": "metal_nut",
+            "aligned": false,
+            "bank_images": 16,
+            "bank_protos": 128,
+            "bank_ram_kb": 16.0,
+            "test_total": 115,
+            "image_auroc": 0.998,
+            "pixel_auroc": 0.9769
+          },
+          "transistor": {
+            "category": "transistor",
+            "aligned": false,
+            "bank_images": 16,
+            "bank_protos": 128,
+            "bank_ram_kb": 16.0,
+            "test_total": 100,
+            "image_auroc": 0.7846,
+            "pixel_auroc": 0.8051
+          },
+          "kolektor_sdd2": {
+            "category": "kolektor_sdd2",
+            "aligned": false,
+            "bank_images": 16,
+            "bank_protos": 128,
+            "bank_ram_kb": 16.0,
+            "test_total": 200,
+            "image_auroc": 0.9359,
+            "pixel_auroc": 0.9957
+          },
+          "screw": {
+            "category": "screw",
+            "aligned": false,
+            "bank_images": 16,
+            "bank_protos": 128,
+            "bank_ram_kb": 16.0,
+            "test_total": 160,
+            "image_auroc": 0.7065,
+            "pixel_auroc": 0.8849
+          },
+          "screw_aligned": {
+            "category": "screw",
+            "aligned": true,
+            "bank_images": 16,
+            "bank_protos": 128,
+            "bank_ram_kb": 16.0,
+            "test_total": 160,
+            "image_auroc": 0.62,
+            "pixel_auroc": 0.8522
+          }
+        }
+      },
+      "v3_baseline": {
+        "fp32_eval": {
+          "metal_nut": {
+            "category": "metal_nut",
             "bank_images": 16,
             "bank_protos": 256,
             "bank_ram_kb": 32.0,
             "test_total": 115,
-            "image_auroc": 0.89,
-            "pixel_auroc": 0.8304
+            "image_auroc": 0.8959,
+            "pixel_auroc": 0.8199
           },
           "bottle": {
+            "category": "bottle",
             "bank_images": 16,
             "bank_protos": 256,
             "bank_ram_kb": 32.0,
             "test_total": 83,
-            "image_auroc": 0.9913,
-            "pixel_auroc": 0.9665
+            "image_auroc": 0.9984,
+            "pixel_auroc": 0.9669
           },
           "screw": {
+            "category": "screw",
             "bank_images": 16,
             "bank_protos": 256,
             "bank_ram_kb": 32.0,
             "test_total": 160,
-            "image_auroc": 0.4454,
-            "pixel_auroc": 0.7894
+            "image_auroc": 0.4841,
+            "pixel_auroc": 0.7234
+          }
+        },
+        "int8_eval": {
+          "mean_cosine_sim": 0.9001,
+          "avg_image_auroc": 0.7756,
+          "avg_pixel_auroc": 0.8621,
+          "per_category": {
+            "metal_nut": {
+              "bank_images": 16,
+              "bank_protos": 256,
+              "bank_ram_kb": 32.0,
+              "test_total": 115,
+              "image_auroc": 0.89,
+              "pixel_auroc": 0.8304
+            },
+            "bottle": {
+              "bank_images": 16,
+              "bank_protos": 256,
+              "bank_ram_kb": 32.0,
+              "test_total": 83,
+              "image_auroc": 0.9913,
+              "pixel_auroc": 0.9665
+            },
+            "screw": {
+              "bank_images": 16,
+              "bank_protos": 256,
+              "bank_ram_kb": 32.0,
+              "test_total": 160,
+              "image_auroc": 0.4454,
+              "pixel_auroc": 0.7894
+            }
+          }
+        },
+        "size_kb": 761.83
+      }
+    },
+    "uni16": {
+      "file": "part_uni16.kmodel",
+      "size_kb": 779.12,
+      "nncase_version": "2.9.0",
+      "domains": [
+        "bottle",
+        "cable",
+        "capsule",
+        "carpet",
+        "grid",
+        "hazelnut",
+        "leather",
+        "metal_nut",
+        "pill",
+        "screw",
+        "tile",
+        "toothbrush",
+        "transistor",
+        "wood",
+        "zipper",
+        "kolektor_sdd2"
+      ],
+      "domain_stats": {
+        "bottle": {
+          "train": 267,
+          "val": 25,
+          "masks": 63
+        },
+        "cable": {
+          "train": 329,
+          "val": 45,
+          "masks": 92
+        },
+        "capsule": {
+          "train": 311,
+          "val": 40,
+          "masks": 109
+        },
+        "carpet": {
+          "train": 362,
+          "val": 35,
+          "masks": 89
+        },
+        "grid": {
+          "train": 319,
+          "val": 23,
+          "masks": 57
+        },
+        "hazelnut": {
+          "train": 469,
+          "val": 32,
+          "masks": 70
+        },
+        "leather": {
+          "train": 331,
+          "val": 38,
+          "masks": 92
+        },
+        "metal_nut": {
+          "train": 299,
+          "val": 36,
+          "masks": 93
+        },
+        "pill": {
+          "train": 383,
+          "val": 51,
+          "masks": 141
+        },
+        "screw": {
+          "train": 432,
+          "val": 48,
+          "masks": 119
+        },
+        "tile": {
+          "train": 313,
+          "val": 34,
+          "masks": 84
+        },
+        "toothbrush": {
+          "train": 89,
+          "val": 13,
+          "masks": 30
+        },
+        "transistor": {
+          "train": 283,
+          "val": 30,
+          "masks": 40
+        },
+        "wood": {
+          "train": 303,
+          "val": 23,
+          "masks": 60
+        },
+        "zipper": {
+          "train": 345,
+          "val": 46,
+          "masks": 119
+        },
+        "kolektor_sdd2": {
+          "train": 2331,
+          "val": 1004,
+          "masks": 356
+        }
+      },
+      "train_real_size": 7166,
+      "fp32_val_size": 1523,
+      "param_count": 559163,
+      "fp32_metrics": {
+        "total": 1523,
+        "accuracy": 94.35,
+        "balanced_accuracy": 93.57,
+        "precision": 91.02,
+        "recall": 91.39,
+        "f1": 91.21,
+        "macro_f1": 93.52,
+        "aux_accuracy": 100.0,
+        "pixel_auroc": 0.9827,
+        "ng_mask_iou": 0.418,
+        "tp": 446,
+        "tn": 991,
+        "fp": 44,
+        "fn": 42,
+        "per_subtype": {
+          "bottle": {
+            "total": 25,
+            "correct": 23,
+            "accuracy": 92.0
+          },
+          "cable": {
+            "total": 45,
+            "correct": 38,
+            "accuracy": 84.44
+          },
+          "capsule": {
+            "total": 40,
+            "correct": 25,
+            "accuracy": 62.5
+          },
+          "carpet": {
+            "total": 35,
+            "correct": 33,
+            "accuracy": 94.29
+          },
+          "grid": {
+            "total": 23,
+            "correct": 22,
+            "accuracy": 95.65
+          },
+          "hazelnut": {
+            "total": 32,
+            "correct": 32,
+            "accuracy": 100.0
+          },
+          "kolektor_sdd2": {
+            "total": 1004,
+            "correct": 963,
+            "accuracy": 95.92
+          },
+          "leather": {
+            "total": 38,
+            "correct": 38,
+            "accuracy": 100.0
+          },
+          "metal_nut": {
+            "total": 36,
+            "correct": 34,
+            "accuracy": 94.44
+          },
+          "pill": {
+            "total": 51,
+            "correct": 45,
+            "accuracy": 88.24
+          },
+          "screw": {
+            "total": 48,
+            "correct": 42,
+            "accuracy": 87.5
+          },
+          "tile": {
+            "total": 34,
+            "correct": 34,
+            "accuracy": 100.0
+          },
+          "toothbrush": {
+            "total": 13,
+            "correct": 12,
+            "accuracy": 92.31
+          },
+          "transistor": {
+            "total": 30,
+            "correct": 27,
+            "accuracy": 90.0
+          },
+          "wood": {
+            "total": 23,
+            "correct": 23,
+            "accuracy": 100.0
+          },
+          "zipper": {
+            "total": 46,
+            "correct": 46,
+            "accuracy": 100.0
+          }
+        }
+      },
+      "int8_metrics": {
+        "total": 759,
+        "accuracy": 92.49,
+        "balanced_accuracy": 92.6,
+        "aux_accuracy": 100.0,
+        "image_auroc": 0.9792,
+        "pixel_auroc": 0.9761,
+        "tp": 367,
+        "fp": 20,
+        "tn": 335,
+        "fn": 37,
+        "mean_cosine_sim": 0.9954,
+        "min_cosine_sim": 0.4582,
+        "per_subtype": {
+          "bottle": {
+            "correct": 23,
+            "total": 25,
+            "accuracy": 92.0,
+            "image_auroc": 1.0
+          },
+          "cable": {
+            "correct": 37,
+            "total": 45,
+            "accuracy": 82.2,
+            "image_auroc": 0.9496
+          },
+          "capsule": {
+            "correct": 27,
+            "total": 40,
+            "accuracy": 67.5,
+            "image_auroc": 0.7835
+          },
+          "carpet": {
+            "correct": 33,
+            "total": 35,
+            "accuracy": 94.3,
+            "image_auroc": 0.9954
+          },
+          "grid": {
+            "correct": 22,
+            "total": 23,
+            "accuracy": 95.7,
+            "image_auroc": 1.0
+          },
+          "hazelnut": {
+            "correct": 32,
+            "total": 32,
+            "accuracy": 100.0,
+            "image_auroc": 1.0
+          },
+          "kolektor_sdd2": {
+            "correct": 233,
+            "total": 240,
+            "accuracy": 97.1,
+            "image_auroc": 0.9959
+          },
+          "leather": {
+            "correct": 38,
+            "total": 38,
+            "accuracy": 100.0,
+            "image_auroc": 1.0
+          },
+          "metal_nut": {
+            "correct": 34,
+            "total": 36,
+            "accuracy": 94.4,
+            "image_auroc": 0.9901
+          },
+          "pill": {
+            "correct": 44,
+            "total": 51,
+            "accuracy": 86.3,
+            "image_auroc": 0.939
+          },
+          "screw": {
+            "correct": 38,
+            "total": 48,
+            "accuracy": 79.2,
+            "image_auroc": 0.875
+          },
+          "tile": {
+            "correct": 34,
+            "total": 34,
+            "accuracy": 100.0,
+            "image_auroc": 1.0
+          },
+          "toothbrush": {
+            "correct": 12,
+            "total": 13,
+            "accuracy": 92.3,
+            "image_auroc": 0.9722
+          },
+          "transistor": {
+            "correct": 26,
+            "total": 30,
+            "accuracy": 86.7,
+            "image_auroc": 0.9213
+          },
+          "wood": {
+            "correct": 23,
+            "total": 23,
+            "accuracy": 100.0,
+            "image_auroc": 1.0
+          },
+          "zipper": {
+            "correct": 46,
+            "total": 46,
+            "accuracy": 100.0,
+            "image_auroc": 1.0
           }
         }
       }

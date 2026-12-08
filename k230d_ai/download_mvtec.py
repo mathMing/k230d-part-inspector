@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import csv
 import json
 from pathlib import Path
+import random
 import shutil
 import sys
 import threading
@@ -31,9 +32,17 @@ except ImportError:
 
 PRIMARY_METAL_NUT_REPO = "MSherbinii/mvtec-ad-metal-nut"
 MULTI_CAT_REPO = "bhanu6969/mvtec-ad"
+KOLEKTOR_REPO = "KeenForgeAI/KolektorSDD2-corrected"
 ALL6_CATEGORIES = ["metal_nut", "bottle", "cable", "capsule", "pill", "screw"]
-USER_AGENT = "K230D-MVTec-Downloader/2.0"
+ALL15_CATEGORIES = [
+    "bottle", "cable", "capsule", "carpet", "grid",
+    "hazelnut", "leather", "metal_nut", "pill", "screw",
+    "tile", "toothbrush", "transistor", "wood", "zipper",
+]
+ALL16_DOMAINS = ALL15_CATEGORIES + ["kolektor_sdd2"]
+USER_AGENT = "K230D-MVTec-Downloader/3.0"
 _THREAD_LOCAL = threading.local()
+_HF_SIBLINGS_CACHE = {}
 
 
 def _get_session():
@@ -59,21 +68,61 @@ def fetch_json(url: str, timeout: int = 30) -> dict:
 
 def parse_categories(raw: str) -> list[str]:
     text = (raw or "metal_nut").strip()
-    if text.lower() == "all6":
+    low = text.lower()
+    if low == "all6":
         return list(ALL6_CATEGORIES)
+    if low == "all15":
+        return list(ALL15_CATEGORIES)
+    if low in ("all16", "all"):
+        return list(ALL16_DOMAINS)
     cats = [c.strip() for c in text.split(",") if c.strip()]
     return cats or ["metal_nut"]
 
 
+def _get_repo_siblings(repo: str) -> list[dict]:
+    if repo in _HF_SIBLINGS_CACHE:
+        return _HF_SIBLINGS_CACHE[repo]
+    meta = fetch_json(f"https://huggingface.co/api/datasets/{repo}")
+    siblings = meta.get("siblings") or []
+    _HF_SIBLINGS_CACHE[repo] = siblings
+    return siblings
+
+
+def list_kolektor_files(with_masks: bool = True) -> tuple[str, list[tuple[str, str]]]:
+    """解析 KeenForgeAI/KolektorSDD2-corrected 的 labels.csv 并映射为 MVTec 标准目录结构。"""
+    url = f"https://huggingface.co/datasets/{KOLEKTOR_REPO}/resolve/main/labels.csv"
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    raw_csv = urllib.request.urlopen(req, timeout=30).read().decode("utf-8", errors="replace")
+    targets = []
+    reader = csv.DictReader(raw_csv.splitlines())
+    for row in reader:
+        fname = (row.get("filename") or "").strip()
+        split = (row.get("split") or "").strip().lower()
+        defect = str(row.get("defect") or "0").strip() == "1"
+        mask_rel = (row.get("mask") or "").strip()
+        if not fname or split not in ("train", "val", "test"):
+            continue
+        dst_split = "test" if split == "test" else "train"
+        subtype = "defect" if defect else "good"
+        img_rfn = f"images/{split}/{fname}"
+        targets.append((img_rfn, f"{dst_split}/{subtype}/{fname}"))
+        if with_masks and defect and mask_rel:
+            stem = Path(fname).stem
+            targets.append((mask_rel, f"ground_truth/defect/{stem}_mask.png"))
+    if not targets:
+        raise RuntimeError("未能解析 KolektorSDD2-corrected 文件清单")
+    return KOLEKTOR_REPO, sorted(targets, key=lambda x: x[1])
+
+
 def list_category_files(cat: str, with_masks: bool = True) -> tuple[str, list[tuple[str, str]]]:
     """查询 HuggingFace API，返回 (repo_id, [(rfilename, rel_path_under_cat), ...])。"""
+    if cat == "kolektor_sdd2":
+        return list_kolektor_files(with_masks=with_masks)
     repos = (PRIMARY_METAL_NUT_REPO, MULTI_CAT_REPO) if cat == "metal_nut" else (MULTI_CAT_REPO,)
     last_err = None
     for repo in repos:
-        api_url = f"https://huggingface.co/api/datasets/{repo}"
         try:
-            meta = fetch_json(api_url)
-            siblings = meta.get("siblings") or []
+            siblings = _get_repo_siblings(repo)
             targets = []
             prefix = f"{cat}/"
             for item in siblings:
@@ -99,21 +148,33 @@ def list_category_files(cat: str, with_masks: bool = True) -> tuple[str, list[tu
     raise RuntimeError(f"无法获取 MVTec AD ({cat}) 文件列表: {last_err}")
 
 
-def download_one(repo: str, rfilename: str, dst: Path, retries: int = 3) -> tuple[str, str]:
+def download_one(repo: str, rfilename: str, dst: Path, retries: int = 8) -> tuple[str, str]:
     if dst.exists() and dst.stat().st_size > 64:
         return "skipped", str(dst)
 
     dst.parent.mkdir(parents=True, exist_ok=True)
     encoded = urllib.parse.quote(rfilename, safe="/")
-    url = f"https://huggingface.co/datasets/{repo}/resolve/main/{encoded}"
+    urls = [
+        f"https://huggingface.co/datasets/{repo}/resolve/main/{encoded}",
+        f"https://hf-mirror.com/datasets/{repo}/resolve/main/{encoded}",
+    ]
     tmp = dst.with_suffix(dst.suffix + ".part")
 
     last_err = None
     sess = _get_session()
+    use_mirror = False
     for attempt in range(1, retries + 1):
+        url = urls[1] if use_mirror else urls[0]
+        retry_after = None
         try:
             if sess is not None:
                 with sess.get(url, stream=True, timeout=60) as resp:
+                    if resp.status_code == 429:
+                        ra = resp.headers.get("Retry-After")
+                        if ra and ra.isdigit():
+                            retry_after = min(60.0, float(ra))
+                        use_mirror = not use_mirror
+                        resp.raise_for_status()
                     resp.raise_for_status()
                     with tmp.open("wb") as out:
                         for chunk in resp.iter_content(chunk_size=65536):
@@ -129,14 +190,19 @@ def download_one(repo: str, rfilename: str, dst: Path, retries: int = 3) -> tupl
             return "downloaded", str(dst)
         except Exception as exc:
             last_err = exc
+            if isinstance(exc, urllib.error.HTTPError) and exc.code == 429:
+                use_mirror = not use_mirror
+            elif "429" in str(exc):
+                use_mirror = not use_mirror
             if tmp.exists():
                 try:
                     tmp.unlink()
                 except OSError:
                     pass
             if attempt < retries:
-                time.sleep(0.8 * attempt)
-    raise RuntimeError(f"下载失败 {url}: {last_err}")
+                wait_s = retry_after if retry_after is not None else min(45.0, 2.5 * (2 ** (attempt - 1))) + random.uniform(0.3, 1.5)
+                time.sleep(wait_s)
+    raise RuntimeError(f"下载失败 {urls[0]}: {last_err}")
 
 
 def export_curated_samples(dataset_root: Path, sample_dir: Path) -> list[dict]:

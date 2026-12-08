@@ -211,11 +211,20 @@
         </div>
         <div class="pro-subhead">
           <span>硬件压榨 · 进阶遥控</span>
-          <span class="mono muted">{{ pcoreMode ? "PatchCore" : "TriTask" }}</span>
+          <span class="mono muted">{{ activeModelLabel }}</span>
         </div>
         <div class="remote-grid">
-          <n-button size="tiny" :type="pcoreMode ? 'warning' : 'default'" @click="togglePcore">
-            模式: {{ pcoreMode ? "PatchCore" : "三合一" }}
+          <n-button size="tiny" :type="activeModel === 'tritask' ? 'primary' : 'default'" @click="switchBoardModel('tritask')">
+            TriTask
+          </n-button>
+          <n-button size="tiny" :type="activeModel === 'uni16' ? 'primary' : 'default'" @click="switchBoardModel('uni16')">
+            Uni16 (16域)
+          </n-button>
+          <n-button size="tiny" :type="activeModel === 'custom' ? 'primary' : 'default'" @click="switchBoardModel('custom')">
+            真机微调
+          </n-button>
+          <n-button size="tiny" :type="activeModel === 'pcore' ? 'warning' : 'default'" @click="switchBoardModel('pcore')">
+            PatchCore
           </n-button>
           <n-button size="tiny" @click="sendRemote('CMD:PCORE_REG')">注册原型 (KEY0)</n-button>
           <n-button size="tiny" @click="sendRemote('CMD:PCORE_CLEAR')">清空原型库</n-button>
@@ -333,7 +342,15 @@ let dragCur = null;
 const autoCount = ref(false);
 const beepEnabled = ref(true);
 const aiEnabled = ref(false);
+const activeModel = ref("tritask");
 const pcoreMode = ref(false);
+const MODEL_LABELS = {
+  tritask: "TriTask",
+  uni16: "Uni16",
+  custom: "Custom",
+  pcore: "PatchCore",
+};
+const activeModelLabel = computed(() => MODEL_LABELS[activeModel.value] || "TriTask");
 const highFps = ref(false);
 const fastCh = ref(false);
 const plcEnabled = ref(false);
@@ -669,7 +686,12 @@ async function sendRemote(cmd, silent = false) {
 async function toggleAutoCount() { const n = !autoCount.value; if (await sendRemote(n ? "CMD:AUTO_ON" : "CMD:AUTO_OFF")) autoCount.value = n; }
 async function toggleBeep() { const n = !beepEnabled.value; if (await sendRemote(n ? "CMD:BEEP_ON" : "CMD:BEEP_OFF")) beepEnabled.value = n; }
 async function toggleAi() { const n = !aiEnabled.value; if (await sendRemote(n ? "CMD:AI_ON" : "CMD:AI_OFF")) aiEnabled.value = n; }
-async function togglePcore() { const n = !pcoreMode.value; if (await sendRemote(n ? "CMD:PCORE_ON" : "CMD:PCORE_OFF")) pcoreMode.value = n; }
+async function switchBoardModel(key) {
+  if (await sendRemote(`CMD:MODEL:${key}`)) {
+    activeModel.value = key;
+    pcoreMode.value = key === "pcore";
+  }
+}
 async function toggleHighFps() { const n = !highFps.value; if (await sendRemote(n ? "CMD:FPS_HIGH" : "CMD:FPS_NORM")) highFps.value = n; }
 async function toggleFastCh() { const n = !fastCh.value; if (await sendRemote(n ? "CMD:FAST_ON" : "CMD:FAST_OFF")) fastCh.value = n; }
 async function togglePlc() { const n = !plcEnabled.value; if (await sendRemote(n ? "CMD:PLC_ON" : "CMD:PLC_OFF")) plcEnabled.value = n; }

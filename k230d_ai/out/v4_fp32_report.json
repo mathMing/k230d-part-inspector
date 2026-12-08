@@ -1,0 +1,285 @@
+{
+  "device": "NVIDIA L4",
+  "uni16": {
+    "arch": "MobileNetV2Uni16",
+    "domains": [
+      "bottle",
+      "cable",
+      "capsule",
+      "carpet",
+      "grid",
+      "hazelnut",
+      "leather",
+      "metal_nut",
+      "pill",
+      "screw",
+      "tile",
+      "toothbrush",
+      "transistor",
+      "wood",
+      "zipper",
+      "kolektor_sdd2"
+    ],
+    "domain_stats": {
+      "bottle": {
+        "train": 267,
+        "val": 25,
+        "masks": 63
+      },
+      "cable": {
+        "train": 329,
+        "val": 45,
+        "masks": 92
+      },
+      "capsule": {
+        "train": 311,
+        "val": 40,
+        "masks": 109
+      },
+      "carpet": {
+        "train": 362,
+        "val": 35,
+        "masks": 89
+      },
+      "grid": {
+        "train": 319,
+        "val": 23,
+        "masks": 57
+      },
+      "hazelnut": {
+        "train": 469,
+        "val": 32,
+        "masks": 70
+      },
+      "leather": {
+        "train": 331,
+        "val": 38,
+        "masks": 92
+      },
+      "metal_nut": {
+        "train": 299,
+        "val": 36,
+        "masks": 93
+      },
+      "pill": {
+        "train": 383,
+        "val": 51,
+        "masks": 141
+      },
+      "screw": {
+        "train": 432,
+        "val": 48,
+        "masks": 119
+      },
+      "tile": {
+        "train": 313,
+        "val": 34,
+        "masks": 84
+      },
+      "toothbrush": {
+        "train": 89,
+        "val": 13,
+        "masks": 30
+      },
+      "transistor": {
+        "train": 283,
+        "val": 30,
+        "masks": 40
+      },
+      "wood": {
+        "train": 303,
+        "val": 23,
+        "masks": 60
+      },
+      "zipper": {
+        "train": 345,
+        "val": 46,
+        "masks": 119
+      },
+      "kolektor_sdd2": {
+        "train": 2331,
+        "val": 1004,
+        "masks": 356
+      }
+    },
+    "train_real_size": 7166,
+    "val_size": 1523,
+    "param_count": 559163,
+    "fp32_metrics": {
+      "total": 1523,
+      "accuracy": 94.35,
+      "balanced_accuracy": 93.57,
+      "precision": 91.02,
+      "recall": 91.39,
+      "f1": 91.21,
+      "macro_f1": 93.52,
+      "aux_accuracy": 100.0,
+      "pixel_auroc": 0.9827,
+      "ng_mask_iou": 0.418,
+      "tp": 446,
+      "tn": 991,
+      "fp": 44,
+      "fn": 42,
+      "per_subtype": {
+        "bottle": {
+          "total": 25,
+          "correct": 23,
+          "accuracy": 92.0
+        },
+        "cable": {
+          "total": 45,
+          "correct": 38,
+          "accuracy": 84.44
+        },
+        "capsule": {
+          "total": 40,
+          "correct": 25,
+          "accuracy": 62.5
+        },
+        "carpet": {
+          "total": 35,
+          "correct": 33,
+          "accuracy": 94.29
+        },
+        "grid": {
+          "total": 23,
+          "correct": 22,
+          "accuracy": 95.65
+        },
+        "hazelnut": {
+          "total": 32,
+          "correct": 32,
+          "accuracy": 100.0
+        },
+        "kolektor_sdd2": {
+          "total": 1004,
+          "correct": 963,
+          "accuracy": 95.92
+        },
+        "leather": {
+          "total": 38,
+          "correct": 38,
+          "accuracy": 100.0
+        },
+        "metal_nut": {
+          "total": 36,
+          "correct": 34,
+          "accuracy": 94.44
+        },
+        "pill": {
+          "total": 51,
+          "correct": 45,
+          "accuracy": 88.24
+        },
+        "screw": {
+          "total": 48,
+          "correct": 42,
+          "accuracy": 87.5
+        },
+        "tile": {
+          "total": 34,
+          "correct": 34,
+          "accuracy": 100.0
+        },
+        "toothbrush": {
+          "total": 13,
+          "correct": 12,
+          "accuracy": 92.31
+        },
+        "transistor": {
+          "total": 30,
+          "correct": 27,
+          "accuracy": 90.0
+        },
+        "wood": {
+          "total": 23,
+          "correct": 23,
+          "accuracy": 100.0
+        },
+        "zipper": {
+          "total": 46,
+          "correct": 46,
+          "accuracy": 100.0
+        }
+      }
+    }
+  },
+  "patchcore_v4": {
+    "arch": "PatchCoreLiteExtractorV4",
+    "param_count": 546624,
+    "out_dim": 32,
+    "fp32_eval": {
+      "bottle": {
+        "key": "bottle",
+        "category": "bottle",
+        "aligned": false,
+        "bank_images": 16,
+        "bank_protos": 256,
+        "bank_ram_kb": 32.0,
+        "test_total": 83,
+        "image_auroc": 1.0,
+        "pixel_auroc": 0.9702
+      },
+      "metal_nut": {
+        "key": "metal_nut",
+        "category": "metal_nut",
+        "aligned": false,
+        "bank_images": 16,
+        "bank_protos": 256,
+        "bank_ram_kb": 32.0,
+        "test_total": 115,
+        "image_auroc": 0.9985,
+        "pixel_auroc": 0.9781
+      },
+      "transistor": {
+        "key": "transistor",
+        "category": "transistor",
+        "aligned": false,
+        "bank_images": 16,
+        "bank_protos": 256,
+        "bank_ram_kb": 32.0,
+        "test_total": 100,
+        "image_auroc": 0.9608,
+        "pixel_auroc": 0.9009
+      },
+      "kolektor_sdd2": {
+        "key": "kolektor_sdd2",
+        "category": "kolektor_sdd2",
+        "aligned": false,
+        "bank_images": 16,
+        "bank_protos": 256,
+        "bank_ram_kb": 32.0,
+        "test_total": 200,
+        "image_auroc": 0.9745,
+        "pixel_auroc": 0.9938
+      },
+      "screw": {
+        "key": "screw",
+        "category": "screw",
+        "aligned": false,
+        "bank_images": 16,
+        "bank_protos": 256,
+        "bank_ram_kb": 32.0,
+        "test_total": 160,
+        "image_auroc": 0.5733,
+        "pixel_auroc": 0.8552
+      },
+      "screw_aligned": {
+        "key": "screw_aligned",
+        "category": "screw",
+        "aligned": true,
+        "bank_images": 16,
+        "bank_protos": 256,
+        "bank_ram_kb": 32.0,
+        "test_total": 160,
+        "image_auroc": 0.7741,
+        "pixel_auroc": 0.9398
+      }
+    }
+  },
+  "eval_pack": {
+    "zip_file": "eval_pack_v4.zip",
+    "calib_count": 64,
+    "val_count": 759
+  }
+}
