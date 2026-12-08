@@ -1,0 +1,212 @@
+% Core Claim: DNK230D edge vision+KPU multi-engine node streams 921600bps telemetry & crops to a PC host while receiving real-time CMD controls.
+% Archetype & Tier: D Horizontal 3-Stage Architecture (Edge -> USB Bridge -> PC Host) | Medium | Print width 15.5cm
+% Evidence Hierarchy: Hero = KPUHybridClassifier (TriTask INT8 776KB / MultiCat / PatchCore-Lite); Supporting = Edge CV pipeline, USB bridge, PC host stack.
+% Deletion Test: Removing any sub-box breaks traceability of CHN1/KPU/USB/WS/Vue data flow; zero duplicate strips present.
+
+\documentclass[tikz,border=18pt]{standalone}
+\usepackage{xcolor,tikz,amsmath,amssymb}
+
+% --- Portable Static Sans-Serif Typography ---
+\usepackage[UTF8,fontset=none]{ctex}
+\IfFontExistsTF{Helvetica Neue}{\setsansfont{Helvetica Neue}\setmainfont{Helvetica Neue}}{%
+  \IfFontExistsTF{Arial}{\setsansfont{Arial}\setmainfont{Arial}}{%
+    \IfFontExistsTF{Liberation Sans}{\setsansfont{Liberation Sans}\setmainfont{Liberation Sans}}{%
+      \IfFontExistsTF{DejaVu Sans}{\setsansfont{DejaVu Sans}\setmainfont{DejaVu Sans}}{}}}}
+\IfFontExistsTF{PingFang SC}{\setCJKmainfont{PingFang SC}\setCJKsansfont{PingFang SC}}{%
+  \IfFontExistsTF{Source Han Sans SC}{\setCJKmainfont{Source Han Sans SC}\setCJKsansfont{Source Han Sans SC}}{%
+    \IfFontExistsTF{Noto Sans CJK SC}{\setCJKmainfont{Noto Sans CJK SC}\setCJKsansfont{Noto Sans CJK SC}}{%
+      \IfFontExistsTF{Microsoft YaHei}{\setCJKmainfont{Microsoft YaHei}\setCJKsansfont{Microsoft YaHei}}{%
+        \IfFontExistsTF{FandolHei}{\setCJKmainfont{FandolHei}\setCJKsansfont{FandolHei}}{}}}}}
+
+\usetikzlibrary{arrows.meta, bending, positioning, fit, backgrounds, calc}
+
+% --- Crisp Ink Colors ---
+\definecolor{inkMain}{HTML}{000000}
+\definecolor{inkSub}{HTML}{333333}
+\definecolor{inkMuted}{HTML}{555555}
+
+% --- Classic draw.io Palette ---
+\definecolor{acaBlueLine}{HTML}{6C8EBF}   \definecolor{acaBlueFill}{HTML}{DAE8FC}   \definecolor{acaBlueBg}{HTML}{F5F9FF}
+\definecolor{acaGreenLine}{HTML}{82B366}  \definecolor{acaGreenFill}{HTML}{D5E8D4}  \definecolor{acaGreenBg}{HTML}{F4FAF4}
+\definecolor{acaOrangeLine}{HTML}{D79B00} \definecolor{acaOrangeFill}{HTML}{FFE6CC} \definecolor{acaOrangeBg}{HTML}{FFFBF4}
+\definecolor{acaPurpleLine}{HTML}{9673A6} \definecolor{acaPurpleFill}{HTML}{E1D5E7} \definecolor{acaPurpleBg}{HTML}{F9F6FB}
+\definecolor{acaGoldLine}{HTML}{D6B656}   \definecolor{acaGoldFill}{HTML}{FFF2CC}   \definecolor{acaGoldBg}{HTML}{FFFDF5}
+\definecolor{acaTealLine}{HTML}{4D9E93}   \definecolor{acaTealFill}{HTML}{D4F0EC}   \definecolor{acaTealBg}{HTML}{F4FBFA}
+\definecolor{acaGreyLine}{HTML}{666666}   \definecolor{acaGreyFill}{HTML}{F5F5F5}   \definecolor{acaGreyBg}{HTML}{FAFAFA}
+
+\pgfdeclarelayer{background}
+\pgfsetlayers{background,main}
+
+\tikzset{
+    every node/.style={font=\sffamily\small, text=inkMain},
+    base_box/.style={
+        rectangle, rounded corners=4pt, align=center,
+        minimum height=0.95cm, inner xsep=9pt, inner ysep=6pt,
+        line width=0.85pt, text=inkMain,
+    },
+    hero_box/.style={
+        base_box, rounded corners=5pt, line width=1.4pt,
+        fill=acaGreenFill, draw=acaGreenLine,
+    },
+    blue_node/.style={base_box, fill=acaBlueFill, draw=acaBlueLine},
+    green_node/.style={base_box, fill=acaGreenFill, draw=acaGreenLine},
+    orange_node/.style={base_box, fill=acaOrangeFill, draw=acaOrangeLine},
+    purple_node/.style={base_box, fill=acaPurpleFill, draw=acaPurpleLine},
+    gold_node/.style={base_box, fill=acaGoldFill, draw=acaGoldLine},
+    teal_node/.style={base_box, fill=acaTealFill, draw=acaTealLine},
+    grey_node/.style={base_box, fill=acaGreyFill, draw=acaGreyLine},
+    zone_box/.style={
+        rectangle, rounded corners=6pt, line width=0.85pt,
+        inner xsep=12pt, inner ysep=16pt,
+    },
+    zone_pill/.style={
+        rectangle, rounded corners=3pt, inner xsep=8pt, inner ysep=3.5pt,
+        font=\sffamily\footnotesize\bfseries, line width=0.75pt, text=inkMain,
+    },
+    arrow/.style={
+        -{Stealth[length=5pt 1.3, width'=0pt 0.58, sep=0pt 0.4]},
+        line width=0.95pt, shorten >=2pt, shorten <=1pt, color=inkSub,
+    },
+    arrow thick/.style={arrow, line width=1.4pt, color=inkMain},
+    arrow short/.style={
+        -{Stealth[length=3.2pt 1.0, width'=0pt 0.55, sep=0pt 0.3]},
+        line width=0.85pt, shorten >=1pt, shorten <=0.5pt, color=inkSub,
+    },
+    residual/.style={
+        -{Stealth[length=4.5pt 1.2, width'=0pt 0.58]},
+        line width=1.0pt, densely dashed, rounded corners=5pt,
+        shorten >=2pt, shorten <=1pt, color=acaPurpleLine!80!black,
+    },
+    tag/.style={font=\sffamily\footnotesize, text=inkSub, inner sep=2pt},
+}
+
+\begin{document}
+\begin{tikzpicture}[node distance=0.45cm and 1.2cm]
+
+% ---- Rhythm Constants ----
+\def\edgeW{5.9cm}
+\def\bridgeW{4.55cm}
+\def\hostW{5.5cm}
+
+% ---- Left Column: DNK230D Edge Node ----
+\node[blue_node, text width=\edgeW, align=center] (cam) at (0,0)
+  {\textbf{1. GC2093 双通道图像采集}\\
+   {\footnotesize\color{inkSub} CHN0 $640\times480$ RGB565\\[-1pt]可选 CHN1 $224\times224$ RGBP888}};
+
+\node[blue_node, text width=\edgeW, align=center, below=0.42cm of cam] (pool)
+  {\textbf{2. 全帧 $2\times2$ 均值池化与光照补偿}\\
+   {\footnotesize\color{inkSub} $320\times240$ 灰度 ($\approx 76$\,KB) + 双峰动态阈值}};
+
+\node[teal_node, text width=\edgeW, align=center, below=0.42cm of pool] (geo)
+  {\textbf{3. 位姿无关配准与几何引擎}\\
+   {\footnotesize\color{inkSub} 质心主轴配准 ($0.85\times$ 门控)\\[-1pt]Canny 边缘 + Blob 量测 + LSD 棱边}};
+
+\node[hero_box, text width=\edgeW, align=center, below=0.44cm of geo] (kpu)
+  {\textbf{4. KPUHybridClassifier (INT8 多引擎)}\\
+   {\footnotesize\color{inkSub} TriTask (776\,KB): 100\% · Pix-AUC 0.9988\\[-1pt]MultiCat 6 品类 (776\,KB) · PatchCore (32\,KB 库)}};
+
+\node[blue_node, text width=\edgeW, align=center, below=0.44cm of kpu] (out)
+  {\textbf{5. 端侧 HUD 显示与工控联动}\\
+   {\footnotesize\color{inkSub} ST7701 橙框热图 + LED / PWM0\\[-1pt]PLC IO42/43/44 非阻塞气吹剔除}};
+
+\draw[arrow short] (cam.south) -- (pool.north);
+\draw[arrow short] (pool.south) -- (geo.north);
+\draw[arrow short] (geo.south) -- (kpu.north);
+\draw[arrow short] (kpu.south) -- (out.north);
+
+% ---- Center Column: USB Type-C Bidirectional Bridge ----
+\coordinate (bridge_x) at ($(geo.east)+(2.25cm,0)$);
+\node[orange_node, text width=\bridgeW, align=center, anchor=west] (tx_up)
+  at (bridge_x |- pool.center)
+  {\textbf{上行高速串口数据流}\\
+   {\footnotesize\color{inkSub} 921600\,bps (自动回退 115200)\\[-1pt]\_\_PC\_PREVIEW\_\_ (180\,ms 投屏)\\[-1pt]\_\_PC\_ARCHIVE\_\_ (原图与细类热图)}};
+
+\node[gold_node, text width=\bridgeW, align=center, anchor=south west] (rx_dn)
+  at (bridge_x |- out.south)
+  {\textbf{下行实时遥控协议 (CMD:*)}\\
+   {\footnotesize\color{inkSub} K0/K1 标定抓拍 / AI 与 PCORE 切换\\[-1pt]FAST 双通道 / FPS / PLC 脉冲触发}};
+
+% ---- Right Column: PC Host Platform (:8090), symmetric top/bottom with Left Column ----
+\coordinate (host_x) at ($(tx_up.east)+(2.25cm,0)$);
+\node[purple_node, text width=\hostW, align=center, anchor=north west] (srv)
+  at (host_x |- cam.north)
+  {\textbf{server.py 多线程网关}\\
+   {\footnotesize\color{inkSub} 串口接收线程 + /api/* REST\\[-1pt]旧版 CSV 表头向后兼容迁移}};
+
+\node[blue_node, text width=\hostW, align=center, anchor=south west] (vue)
+  at (host_x |- out.south)
+  {\textbf{Vue 3 + Naive UI 蓝白工作台}\\
+   {\footnotesize\color{inkSub} 5 大功能视图 + 进阶遥控\\[-1pt]TriTask / MultiCat / PatchCore 模型档案}};
+
+% Equally spaced middle host cards between srv and vue
+\node[grey_node, text width=\hostW, align=center] (store)
+  at ($(srv)!0.34!(vue)$)
+  {\textbf{本机持久化留证台账}\\
+   {\footnotesize\color{inkSub} qc\_log.csv (含细类/异常分) + JPEG 原图}};
+
+\node[purple_node, text width=\hostW, align=center] (ws)
+  at ($(srv)!0.68!(vue)$)
+  {\textbf{RFC 6455 WebSocket Hub}\\
+   {\footnotesize\color{inkSub} 实时状态广播 + $160\times120$ 预览帧推送}};
+
+\draw[arrow short] (srv.south) -- (store.north);
+\draw[arrow short] (ws.south) -- (vue.north);
+
+% Interior host bypass rail: srv -> ws cleanly around store
+\coordinate (host_rail) at ($(srv.east)+(0.55cm,0)$);
+\draw[arrow, rounded corners=5pt] (srv.east) -- (host_rail) |- (ws.east);
+
+% ---- Background Zone Containers & Pills ----
+\begin{pgfonlayer}{background}
+  \node[zone_box, fill=acaBlueBg, draw=acaBlueLine,
+        fit=(cam)(pool)(geo)(kpu)(out)] (zone_edge) {};
+  \node[zone_box, fill=acaOrangeBg, draw=acaOrangeLine,
+        fit=(tx_up)(rx_dn)] (zone_bridge) {};
+  \node[zone_box, fill=acaPurpleBg, draw=acaPurpleLine,
+        fit=(srv)(store)(ws)(vue)(host_rail)] (zone_host) {};
+\end{pgfonlayer}
+
+\node[zone_pill, fill=acaBlueFill, draw=acaBlueLine]
+  at (zone_edge.north) {DNK230D 端侧 (MEM\_FREE 3.90\,MB)};
+\node[zone_pill, fill=acaOrangeFill, draw=acaOrangeLine]
+  at (zone_bridge.north) {USB Type-C 串口桥梁};
+\node[zone_pill, fill=acaPurpleFill, draw=acaPurpleLine]
+  at (zone_host.north) {PC 宿主机上位机平台 (:8090)};
+
+% ---- Cross-Zone Orthogonal Connectors (Zero Crossing, Zero Border Clash) ----
+\coordinate (cL_up) at ($(zone_edge.east)!0.28!(zone_bridge.west)$);
+\coordinate (cL_dn) at ($(zone_edge.east)!0.65!(zone_bridge.west)$);
+
+% Upstream: kpu (upper anchor) -> tx_up
+\draw[arrow thick, rounded corners=5pt]
+  ([yshift=8pt]kpu.east) -- ([yshift=8pt]kpu.east -| cL_up) |- (tx_up.west);
+\node[tag, anchor=west]
+  at ($([yshift=8pt]kpu.east -| cL_up)!0.50!(tx_up.west -| cL_up)+(0.08cm,0)$) {实时流};
+
+% Downstream: rx_dn -> kpu (lower anchor, strictly below y_kpu - 8pt)
+\draw[residual]
+  (rx_dn.west) -- (rx_dn.west -| cL_dn) |- ([yshift=-8pt]kpu.east);
+\node[tag, anchor=north]
+  at ($(rx_dn.west -| cL_dn)+(-0.10cm,-0.16cm)$) {\color{acaPurpleLine!80!black} 串口指令};
+
+% Right corridor between zone_bridge and zone_host
+\coordinate (cR_up) at ($(zone_bridge.east)!0.42!(zone_host.west)$);
+\coordinate (cR_mid) at ($(zone_bridge.east)!0.50!(zone_host.west)$);
+
+% Bridge -> Host Server
+\draw[arrow thick, rounded corners=5pt]
+  (tx_up.east) -- (tx_up.east -| cR_up) |- (srv.west);
+
+% Host Vue -> Bridge (pure straight horizontal dashed link, zero vertical kink)
+\draw[residual]
+  (vue.west) -- (vue.west -| rx_dn.east);
+\node[tag, anchor=north]
+  at ($(vue.west -| cR_mid)+(0,-0.12cm)$) {\color{acaPurpleLine!80!black} 网页下发};
+
+% ---- Centered Figure Title cleanly ABOVE highest zone pill ----
+\coordinate (title_x) at ($(zone_edge.north west)!0.5!(zone_host.north east)$);
+\node[font=\sffamily\Large\bfseries, text=inkMain, anchor=south]
+  at (title_x |- zone_edge.north) [yshift=0.72cm] {正点原子 DNK230D 与 PC 上位机端-边协同系统架构};
+
+\end{tikzpicture}
+\end{document}

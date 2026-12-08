@@ -17,27 +17,7 @@
 
 ## 系统端-边协同架构
 
-```mermaid
-flowchart LR
-    subgraph Board["正点原子 DNK230D 端侧 (MEM_FREE ≈ 3.90 MB)"]
-        CAM["GC2093 双通道采集<br/>CHN0 RGB565 / 可选 CHN1 RGBP888"] --> POOL["全帧 2×2 均值池化<br/>320×240 灰度 + 双峰光照补偿"]
-        POOL --> GEO["位姿配准与几何引擎<br/>质心主轴配准 · Canny · Blob · LSD"]
-        GEO --> KPU["KPUHybridClassifier (INT8)<br/>TriTask 三输出热图 / MultiCat / PatchCore"]
-        KPU --> OUT["ST7701 热图橙框叠加<br/>LED · PWM0 · PLC IO42/43/44"]
-    end
-
-    USB["USB Type-C 串口<br/>921600 bps (自适应回退 115200)<br/>(__PC_PREVIEW__ 180ms / __PC_ARCHIVE__ / CMD:*)"]
-
-    subgraph Host["PC 宿主机上位机平台 (:8090)"]
-        SRV["server.py 后端<br/>串口接收线程 + /api/* REST"] --> STORE["本机持久化归档<br/>qc_log.csv (含细类/热图分) + JPEG"]
-        SRV --> WS["RFC 6455 WebSocket Hub<br/>实时推送状态与高速预览帧"]
-        WS --> UI["Vue 3 蓝白工业工作台<br/>5 大视图 + 进阶遥控 + 3 模型档案页签"]
-    end
-
-    GEO <-->|双向串口帧与遥控指令| USB
-    USB <--> SRV
-    UI -.->|CMD:K0 / PCORE / FAST / FPS / PLC| USB
-```
+![正点原子 DNK230D 与 PC 上位机端-边协同系统架构](docs/manual/figures/fig_system_arch.png)
 
 ---
 
@@ -97,7 +77,7 @@ k230d-part-inspector/
 │   ├── k230d_user_manual.pdf             # 编译完成的正式使用手册（v3.0，17 页）
 │   ├── k230d_user_manual.tex             # XeLaTeX 源码（含 2 张原生 TikZ 架构/网络图）
 │   ├── generate_figures.py               # 基于 eval_report.json 与仿真热图生成全套 7 张图表
-│   └── figures/                          # 7 张实测数据/样本/热图文件
+│   └── figures/                          # 8 张实测数据/样本/热图与矢量架构图
 ├── dataset_samples/                      # 离线与网页批量评测样本集
 │   ├── labels.csv & 01~30_*.png          # 30 张标准与缺陷合成零件样本
 │   └── mvtec_metal_nut/                  # 16 张 MVTec AD metal_nut 精选测试样本 + labels.csv
