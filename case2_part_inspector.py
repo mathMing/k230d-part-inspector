@@ -75,12 +75,19 @@ CONFIG = {
     "diff_thresh": 65,
     "min_defect_pixels_small": 100, # 2x2 缩放后等价于原图 400 像素
 
+    # 位姿无关模板配准参数（质心平移 + 主轴角度对齐）
+    "align_enabled": True,
+    "align_min_aspect": 1.08,
+    "align_min_angle_deg": 2.0,
+
     # 本机回传防抖配置（不再在板端存储图片，全部经串口传回本机保存）
     "ng_save_cooldown_ms": 3000,
     "jpg_quality": 45,
     "preview_interval_ms": 650,     # 网页端实时投屏预览间隔（160x120 轻量图 ~2.5KB）
     "preview_quality": 35,
     "kmodel_path": "/sdcard/models/part_cls.kmodel",  # 可选 K230 KPU 分类模型路径
+    "ai_ng_thresh": 0.55,
+    "ai_infer_interval": 2,         # 开启 KPU 时每 2 帧推理一次以保持 >= 6 FPS
 }
 
 
@@ -118,6 +125,12 @@ class HostStreamArchive:
             "seg_cnt": metrics["seg_cnt"],
             "defects": metrics["defect_cnt"],
             "cycle_ms": round(metrics["cycle_ms"], 1),
+            "pose_dx": int(metrics.get("pose_dx", 0)),
+            "pose_dy": int(metrics.get("pose_dy", 0)),
+            "pose_deg": round(float(metrics.get("pose_deg", 0.0)), 1),
+            "ai_label": str(metrics.get("ai_label", "GEO_ONLY")),
+            "ai_conf": round(float(metrics.get("ai_conf", 0.0)), 3),
+            "ai_ms": round(float(metrics.get("ai_ms", 0.0)), 1),
         }
 
         b64_str = ""
@@ -218,33 +231,202 @@ def init_hardware():
 
 
 class KPUHybridClassifier:
-    """K230 KPU (nncase_runtime) 可选 AI 融合推理接口，未部署模型时优雅降级为几何主检。"""
+    """K230 KPU (nncase_runtime) 轻量 AI 复检接口，复用 320x240 灰度缓冲且不新增摄像头通道。"""
 
     def __init__(self, kmodel_path):
         self.ready = False
         self.enabled = False
         self.kpu = None
+        self.nn = None
+        self.np = None
+        self.ai2d_builder = None
+        self.ai2d_roi_key = None
+        self.in_c = 1
+        self.in_h = 128
+        self.in_w = 128
         try:
             import nncase_runtime as nn
+            import ulab.numpy as np
             import uos
             uos.stat(kmodel_path)
+            self.nn = nn
+            self.np = np
             self.kpu = nn.kpu()
             self.kpu.load_kmodel(kmodel_path)
+            self._parse_input_shape()
             self.ready = True
             self.enabled = True
         except Exception:
             self.ready = False
             self.enabled = False
 
-    def infer_ok(self, small_gray):
-        """若已加载 .kmodel 且开启 AI 融合，则返回 (ai_ok, label)；否则默认放行。"""
-        if not (self.ready and self.enabled):
-            return True, "GEO_ONLY"
+    def _parse_input_shape(self):
         try:
-            # 预留与模型输入维度匹配的 tensor 推理入口
-            return True, "AI_PASS"
+            desc = self.kpu.get_input_desc(0)
+            shape = getattr(desc, "shape", None)
+            if shape is None and isinstance(desc, dict):
+                shape = desc.get("shape")
+            if shape and len(shape) == 4:
+                self.in_c = int(shape[1]) if int(shape[1]) in (1, 3) else 1
+                self.in_h = max(32, int(shape[2]))
+                self.in_w = max(32, int(shape[3]))
         except Exception:
-            return True, "AI_SKIP"
+            self.in_c, self.in_h, self.in_w = 1, 128, 128
+
+    def _ensure_ai2d(self, rw_s, rh_s):
+        key = (self.in_c, rw_s, rh_s, self.in_w, self.in_h)
+        if self.ai2d_builder is not None and self.ai2d_roi_key == key:
+            return True
+        try:
+            nn = self.nn
+            np = self.np
+            ai2d = nn.ai2d()
+            ai2d.set_dtype(nn.ai2d_format.NCHW_FMT, nn.ai2d_format.NCHW_FMT, np.uint8, np.uint8)
+            ai2d.set_resize_param(True, nn.interp_method.tf_bilinear, nn.interp_mode.half_pixel)
+            self.ai2d_builder = ai2d.build([1, self.in_c, rh_s, rw_s], [1, self.in_c, self.in_h, self.in_w])
+            self.ai2d_roi_key = key
+            return True
+        except Exception:
+            self.ai2d_builder = None
+            return False
+
+    def _resize_gray_fallback(self, roi_arr, dst_h, dst_w):
+        np = self.np
+        sh, sw = roi_arr.shape
+        out = np.zeros((dst_h, dst_w), dtype=np.uint8)
+        for y in range(dst_h):
+            sy = (y * sh) // dst_h
+            for x in range(dst_w):
+                sx = (x * sw) // dst_w
+                out[y, x] = roi_arr[sy, sx]
+        return out
+
+    def _extract_rgb_roi(self, raw_img, roi_full):
+        """从 RGB565 全帧裁剪 ROI 并转为 (1, 3, rh, rw) NCHW uint8 数组，用完即刻释放临时缓冲。"""
+        np = self.np
+        crop_rgb = None
+        rgb_img = None
+        try:
+            rx, ry, rw, rh = roi_full
+            crop_rgb = raw_img.copy(roi=(rx, ry, rw, rh))
+            rgb_img = crop_rgb.to_rgb888()
+            hwc = rgb_img.to_numpy_ref().reshape((rh, rw, 3))
+            nchw = np.zeros((1, 3, rh, rw), dtype=np.uint8)
+            nchw[0, 0] = hwc[:, :, 0]
+            nchw[0, 1] = hwc[:, :, 1]
+            nchw[0, 2] = hwc[:, :, 2]
+            return nchw, rw, rh
+        except Exception:
+            return None, 0, 0
+        finally:
+            try:
+                if rgb_img is not None:
+                    del rgb_img
+                if crop_rgb is not None:
+                    del crop_rgb
+            except Exception:
+                pass
+
+    def infer(self, small_gray, roi_small, raw_img=None, roi_full=None):
+        """对 ROI 区域做一次 KPU 分类复检（3 通道模型优先提取真 RGB ROI，内存不足时回退灰度三通道）。"""
+        if not (self.ready and self.enabled) or small_gray is None:
+            return True, "GEO_ONLY", 0.0, 0.0
+
+        t0 = time.ticks_ms()
+        nn = self.nn
+        np = self.np
+        in_tensor = None
+        ai2d_tensor = None
+        out_tensor = None
+        try:
+            in_arr = None
+            src_w = 0
+            src_h = 0
+            if self.in_c == 3 and raw_img is not None and roi_full is not None:
+                in_arr, src_w, src_h = self._extract_rgb_roi(raw_img, roi_full)
+
+            if in_arr is not None and self._ensure_ai2d(src_w, src_h):
+                in_tensor = nn.from_numpy(in_arr)
+                ai2d_tensor = self.ai2d_builder.run(in_tensor)
+                self.kpu.set_input_tensor(0, ai2d_tensor)
+            else:
+                rx_s, ry_s, rw_s, rh_s = roi_small
+                gray_np = small_gray.to_numpy_ref()
+                roi_np = gray_np[ry_s:ry_s + rh_s, rx_s:rx_s + rw_s]
+                if self._ensure_ai2d(rw_s, rh_s):
+                    if self.in_c == 1:
+                        in_arr = roi_np.reshape((1, 1, rh_s, rw_s))
+                    else:
+                        in_arr = np.zeros((1, 3, rh_s, rw_s), dtype=np.uint8)
+                        in_arr[0, 0] = roi_np
+                        in_arr[0, 1] = roi_np
+                        in_arr[0, 2] = roi_np
+                    in_tensor = nn.from_numpy(in_arr)
+                    ai2d_tensor = self.ai2d_builder.run(in_tensor)
+                    self.kpu.set_input_tensor(0, ai2d_tensor)
+                else:
+                    resized = self._resize_gray_fallback(roi_np, self.in_h, self.in_w)
+                    if self.in_c == 1:
+                        in_arr = resized.reshape((1, 1, self.in_h, self.in_w))
+                    else:
+                        in_arr = np.zeros((1, 3, self.in_h, self.in_w), dtype=np.uint8)
+                        in_arr[0, 0] = resized
+                        in_arr[0, 1] = resized
+                        in_arr[0, 2] = resized
+                    in_tensor = nn.from_numpy(in_arr)
+                    self.kpu.set_input_tensor(0, in_tensor)
+
+            self.kpu.run()
+            out_tensor = self.kpu.get_output_tensor(0)
+            logits = out_tensor.to_numpy().flatten()
+
+            if len(logits) >= 2:
+                m = float(max(logits[0], logits[1]))
+                e0 = math.exp(float(logits[0]) - m)
+                e1 = math.exp(float(logits[1]) - m)
+                ng_prob = e1 / max(1e-6, e0 + e1)
+            elif len(logits) == 1:
+                v = max(-20.0, min(20.0, float(logits[0])))
+                ng_prob = 1.0 / (1.0 + math.exp(-v))
+            else:
+                ng_prob = 0.0
+
+            ai_ok = ng_prob < CONFIG["ai_ng_thresh"]
+            ai_label = "AI_PASS" if ai_ok else "AI_NG"
+            ai_conf = (1.0 - ng_prob) if ai_ok else ng_prob
+            ai_ms = float(time.ticks_diff(time.ticks_ms(), t0))
+            return ai_ok, ai_label, ai_conf, ai_ms
+        except Exception:
+            return True, "AI_SKIP", 0.0, 0.0
+        finally:
+            try:
+                if out_tensor is not None:
+                    out_tensor.release()
+            except Exception:
+                pass
+            try:
+                if ai2d_tensor is not None:
+                    ai2d_tensor.release()
+            except Exception:
+                pass
+            try:
+                if in_tensor is not None:
+                    in_tensor.release()
+            except Exception:
+                pass
+            gc.collect()
+
+    def release(self):
+        try:
+            self.ai2d_builder = None
+            if self.kpu is not None:
+                self.kpu.release()
+                self.kpu = None
+            gc.collect()
+            if self.nn is not None and hasattr(self.nn, "shrink_memory_pool"):
+                self.nn.shrink_memory_pool()
+        except Exception:
+            pass
 
 
 # ==============================================================================
@@ -285,10 +467,57 @@ def build_small_gray(raw_img, light_comp):
     return small_gray
 
 
-def analyze_small_roi(small_gray, tpl_small, roi, light_comp):
+def normalize_angle_diff(cur_deg, tpl_deg):
+    """将二阶矩主轴角差规范化到 [-90, 90) 度。"""
+    return ((float(cur_deg) - float(tpl_deg) + 90.0) % 180.0) - 90.0
+
+
+def make_centered_gray(small_gray, cx_s, cy_s, bg_val, rot_deg=0.0):
+    """在 320x240 small_gray 上执行质心平移至图像中心 (160, 120) 及可选 2D 旋转对齐。"""
+    w = small_gray.width()
+    h = small_gray.height()
+    tx = (w // 2) - int(cx_s)
+    ty = (h // 2) - int(cy_s)
+    aligned = small_gray.copy()
+    aligned.draw_rectangle(0, 0, w, h, color=int(bg_val), fill=True)
+    aligned.draw_image(small_gray, tx, ty)
+    if abs(rot_deg) >= CONFIG["align_min_angle_deg"] and hasattr(aligned, "rotation_corr"):
+        try:
+            aligned.rotation_corr(z_rotation=float(rot_deg))
+        except Exception:
+            pass
+    return aligned
+
+
+def map_rect_from_centered(dx, dy, dw, dh, cx_s, cy_s, rot_deg, w_s=320, h_s=240):
+    """将规范化中心坐标 (160, 120) 下检出的缺陷框映射回 small_gray 坐标。"""
+    mid_x = w_s * 0.5
+    mid_y = h_s * 0.5
+    rad = math.radians(-float(rot_deg))
+    c_val = math.cos(rad)
+    s_val = math.sin(rad)
+    corners = [(dx, dy), (dx + dw, dy), (dx, dy + dh), (dx + dw, dy + dh)]
+    xs = []
+    ys = []
+    for px, py in corners:
+        rx = px - mid_x
+        ry = py - mid_y
+        ox = cx_s + rx * c_val - ry * s_val
+        oy = cy_s + rx * s_val + ry * c_val
+        xs.append(ox)
+        ys.append(oy)
+    x0 = max(0, int(min(xs)))
+    y0 = max(0, int(min(ys)))
+    x1 = min(w_s - 1, int(max(xs)))
+    y1 = min(h_s - 1, int(max(ys)))
+    return x0, y0, max(4, x1 - x0), max(4, y1 - y0)
+
+
+def analyze_small_roi(small_gray, tpl_small, tpl_meta, roi, light_comp, align_enabled=True):
     rx, ry, rw, rh = roi
     div = CONFIG["pool_div"]
     roi_small = (rx // div, ry // div, rw // div, rh // div)
+    bg_med = int(small_gray.get_statistics(roi=roi_small).median())
 
     bin_thresh = compute_dynamic_gray_threshold(small_gray, roi_small, light_comp)
     blobs = small_gray.find_blobs(
@@ -314,14 +543,37 @@ def analyze_small_roi(small_gray, tpl_small, roi, light_comp):
     aspect = 0.0
     bbox = None
     cx, cy = 0, 0
+    cx_s, cy_s = 160, 120
+    angle_deg = 0.0
+    pose_dx, pose_dy, pose_deg = 0, 0, 0.0
 
     if main_blob is not None:
         area = main_blob.pixels() * div * div
         bx, by, bw, bh = main_blob.rect()
         bbox = (bx * div, by * div, bw * div, bh * div)
-        cx = main_blob.cx() * div
-        cy = main_blob.cy() * div
+        cx_s = main_blob.cx()
+        cy_s = main_blob.cy()
+        cx = cx_s * div
+        cy = cy_s * div
+
+        if hasattr(main_blob, "rotation_deg"):
+            try:
+                angle_deg = float(main_blob.rotation_deg())
+            except Exception:
+                angle_deg = 0.0
+
+        # 优先采用最小外接旋转矩形边长计算旋转不变长宽比
         aspect = max(bw, bh) / float(max(1, min(bw, bh)))
+        if hasattr(main_blob, "min_corners"):
+            try:
+                mc = main_blob.min_corners()
+                if mc and len(mc) == 4:
+                    e1 = math.hypot(mc[1][0] - mc[0][0], mc[1][1] - mc[0][1])
+                    e2 = math.hypot(mc[2][0] - mc[1][0], mc[2][1] - mc[1][1])
+                    if min(e1, e2) >= 2.0:
+                        aspect = max(e1, e2) / min(e1, e2)
+            except Exception:
+                pass
 
         if hasattr(main_blob, "perimeter"):
             perim = max(1, int(main_blob.perimeter() * div))
@@ -338,16 +590,70 @@ def analyze_small_roi(small_gray, tpl_small, roi, light_comp):
 
         circularity = min(1.0, (4.0 * math.pi * area) / float(perim * perim))
 
-    # 模板差分缺料定位（严格限定在 roi_small 内比对，坐标直接 * div 回到原图）
+        if tpl_meta is not None and "cx_s" in tpl_meta:
+            pose_dx = (cx_s - int(tpl_meta["cx_s"])) * div
+            pose_dy = (cy_s - int(tpl_meta["cy_s"])) * div
+            pose_deg = normalize_angle_diff(angle_deg, tpl_meta.get("angle_deg", 0.0))
+
+    # 模板差分缺料定位（最小差分门控：仅当对齐严格降低差异像素时才采纳旋转/平移，避免缺角歪斜误触发旋转）
     defect_rects = []
     if tpl_small is not None and main_blob is not None:
-        diff_img = small_gray.copy()
-        diff_img.difference(tpl_small)
-        diff_img.binary([(CONFIG["diff_thresh"], 255)])
-        diff_img.erode(1)
+        rot_used = 0.0
+        ref_cx_s, ref_cy_s = cx_s, cy_s
+        if align_enabled and tpl_meta is not None and "cx_s" in tpl_meta:
+            diff_roi = (16, 16, 288, 208)
+            tpl_cx_s = int(tpl_meta["cx_s"])
+            tpl_cy_s = int(tpl_meta["cy_s"])
+            raw_img_d = make_centered_gray(small_gray, tpl_cx_s, tpl_cy_s, bg_med, rot_deg=0.0)
+            raw_img_d.difference(tpl_small)
+            raw_img_d.binary([(CONFIG["diff_thresh"], 255)])
+            raw_img_d.erode(1)
+            raw_score = raw_img_d.get_statistics(roi=diff_roi).mean()
+
+            dtheta = normalize_angle_diff(angle_deg, tpl_meta.get("angle_deg", 0.0))
+            rot_cand = -dtheta if (aspect >= CONFIG["align_min_aspect"] and abs(dtheta) >= CONFIG["align_min_angle_deg"]) else 0.0
+            need_align = (abs(cx_s - tpl_cx_s) >= 2) or (abs(cy_s - tpl_cy_s) >= 2) or (rot_cand != 0.0)
+            if need_align:
+                aligned_img_d = make_centered_gray(small_gray, cx_s, cy_s, bg_med, rot_deg=rot_cand)
+                aligned_img_d.difference(tpl_small)
+                aligned_img_d.binary([(CONFIG["diff_thresh"], 255)])
+                aligned_img_d.erode(1)
+                aligned_score = aligned_img_d.get_statistics(roi=diff_roi).mean()
+                if aligned_score < raw_score * 0.85:
+                    del raw_img_d
+                    diff_img = aligned_img_d
+                    ref_cx_s, ref_cy_s = cx_s, cy_s
+                    rot_used = rot_cand
+                else:
+                    del aligned_img_d
+                    diff_img = raw_img_d
+                    ref_cx_s, ref_cy_s = tpl_cx_s, tpl_cy_s
+                    rot_used = 0.0
+                    pose_dx = 0
+                    pose_dy = 0
+                    pose_deg = 0.0
+                gc.collect()
+            else:
+                diff_img = raw_img_d
+                ref_cx_s, ref_cy_s = tpl_cx_s, tpl_cy_s
+        elif tpl_meta is not None and "cx_s" in tpl_meta:
+            ref_cx_s = int(tpl_meta["cx_s"])
+            ref_cy_s = int(tpl_meta["cy_s"])
+            diff_img = make_centered_gray(small_gray, ref_cx_s, ref_cy_s, bg_med, rot_deg=0.0)
+            diff_roi = (16, 16, 288, 208)
+            diff_img.difference(tpl_small)
+            diff_img.binary([(CONFIG["diff_thresh"], 255)])
+            diff_img.erode(1)
+        else:
+            diff_img = small_gray.copy()
+            diff_roi = roi_small
+            diff_img.difference(tpl_small)
+            diff_img.binary([(CONFIG["diff_thresh"], 255)])
+            diff_img.erode(1)
+
         diff_blobs = diff_img.find_blobs(
             [(128, 255)],
-            roi=roi_small,
+            roi=diff_roi,
             pixels_threshold=CONFIG["min_defect_pixels_small"],
             area_threshold=CONFIG["min_defect_pixels_small"],
             merge=True,
@@ -355,7 +661,14 @@ def analyze_small_roi(small_gray, tpl_small, roi, light_comp):
         )
         for b in diff_blobs:
             dx, dy, dw, dh = b.rect()
-            defect_rects.append((dx * div, dy * div, dw * div, dh * div))
+            if tpl_meta is not None and "cx_s" in tpl_meta:
+                mx, my, mw, mh = map_rect_from_centered(
+                    dx, dy, dw, dh, ref_cx_s, ref_cy_s, rot_used,
+                    small_gray.width(), small_gray.height()
+                )
+                defect_rects.append((mx * div, my * div, mw * div, mh * div))
+            else:
+                defect_rects.append((dx * div, dy * div, dw * div, dh * div))
         del diff_img
         gc.collect()
 
@@ -364,6 +677,13 @@ def analyze_small_roi(small_gray, tpl_small, roi, light_comp):
         "bbox": bbox,
         "cx": cx,
         "cy": cy,
+        "cx_s": cx_s,
+        "cy_s": cy_s,
+        "angle_deg": angle_deg,
+        "bg_med": bg_med,
+        "pose_dx": pose_dx,
+        "pose_dy": pose_dy,
+        "pose_deg": pose_deg,
         "area": area,
         "perim": perim,
         "circularity": circularity,
@@ -437,7 +757,8 @@ def _draw_metric_bar(img, x, y, w, h, ratio_diff, max_tol):
 
 def overlay_results(
     disp_img, feats, tpl_meta, is_ok, reason,
-    cycle_ms, throughput, light_comp, last_code, ok_cnt, ng_cnt, io_err
+    cycle_ms, throughput, light_comp, last_code, ok_cnt, ng_cnt, io_err,
+    align_enabled=True, ai_label="GEO_ONLY", ai_conf=0.0
 ):
     rx, ry, rw, rh = CONFIG["roi"]
     _draw_corner_roi(disp_img, rx, ry, rw, rh, (0, 225, 255) if light_comp else (180, 190, 205))
@@ -493,15 +814,19 @@ def overlay_results(
     tpl_str = "模板: 已标定" if tpl_meta else "模板: 待按KEY0"
     disp_img.draw_string_advanced(px + 10, 266, 16, tpl_str, color=(40, 225, 120) if tpl_meta else (255, 195, 40))
 
-    lc_str = "光照补偿: 开启" if light_comp else "光照补偿: 关闭"
-    disp_img.draw_string_advanced(px + 10, 294, 16, lc_str, color=(0, 225, 255) if light_comp else (160, 165, 175))
+    lc_str = "光照:自适 配准:{}".format("开" if align_enabled else "关") if light_comp else "光照:固定 配准:{}".format("开" if align_enabled else "关")
+    disp_img.draw_string_advanced(px + 10, 290, 15, lc_str, color=(0, 225, 255) if light_comp else (160, 165, 175))
+
+    pose_str = "偏:{:+d},{:+d} {:.1f}d".format(int(feats.get("pose_dx", 0)), int(feats.get("pose_dy", 0)), float(feats.get("pose_deg", 0.0)))
+    disp_img.draw_string_advanced(px + 10, 314, 15, pose_str, color=(185, 210, 245))
 
     total = ok_cnt + ng_cnt
     yield_rate = (ok_cnt * 100.0 / total) if total > 0 else 100.0
-    disp_img.draw_string_advanced(px + 10, 326, 16, "OK:{}  NG:{}".format(ok_cnt, ng_cnt), color=(235, 240, 250))
-    disp_img.draw_string_advanced(px + 10, 354, 16, "良率: {:.1f}%".format(yield_rate), color=(255, 225, 100))
-    code_line = "回传本机: {}".format(last_code)
-    disp_img.draw_string_advanced(px + 10, 382, 16, code_line, color=(120, 230, 255))
+    disp_img.draw_string_advanced(px + 10, 340, 15, "OK:{} NG:{} {:.0f}%".format(ok_cnt, ng_cnt, yield_rate), color=(255, 225, 100))
+    ai_str = "KPU:{}".format(ai_label if ai_conf <= 0 else "{} {:.0f}%".format(ai_label, ai_conf * 100.0))
+    disp_img.draw_string_advanced(px + 10, 366, 15, ai_str, color=(120, 235, 160) if ai_label == "AI_PASS" else (180, 195, 220))
+    code_line = "回传: {}".format(last_code)
+    disp_img.draw_string_advanced(px + 10, 392, 15, code_line, color=(120, 230, 255))
 
     # 底部状态与按键栏
     disp_img.draw_rectangle(0, 434, 640, 46, color=(15, 20, 30), fill=True)
@@ -526,11 +851,14 @@ def main():
     tpl_meta = None
 
     light_comp = True
+    align_enabled = CONFIG["align_enabled"]
     auto_count_mode = False
     beep_enabled = True
     beep_off_ms = 0
     part_armed = True
     stable_part_frames = 0
+    frame_idx = 0
+    ai_cache = (True, "GEO_ONLY", 0.0, 0.0)
     last_code = "NONE"
     last_ng_save_ms = 0
     last_preview_ms = 0
@@ -579,7 +907,7 @@ def main():
             key0_pressed = (key0.value() == 0) or (remote_cmd == "CMD:K0")
 
             small_gray = build_small_gray(raw_img, light_comp)
-            feats = analyze_small_roi(small_gray, tpl_small, roi, light_comp)
+            feats = analyze_small_roi(small_gray, tpl_small, tpl_meta, roi, light_comp, align_enabled)
 
             if key0_pressed:
                 if key0.value() == 0:
@@ -591,12 +919,16 @@ def main():
                         "circularity": feats["circularity"],
                         "aspect": feats["aspect"],
                         "seg_cnt": feats["seg_cnt"],
+                        "cx_s": feats["cx_s"],
+                        "cy_s": feats["cy_s"],
+                        "angle_deg": feats["angle_deg"],
+                        "bg_med": feats["bg_med"],
                     }
-                    # 仅在内存中保留 76KB 模板，不写入板载存储
+                    # 仅在内存中保留 76KB 规范化中心模板，不写入板载存储
                     if tpl_small is not None:
                         del tpl_small
                     gc.collect()
-                    tpl_small = small_gray.copy()
+                    tpl_small = make_centered_gray(small_gray, feats["cx_s"], feats["cy_s"], feats["bg_med"], rot_deg=0.0)
                     tpl_slots[active_slot] = (tpl_small, tpl_meta)
                     last_ng_save_ms = time.ticks_ms()  # 标定后给予冷却，避免松手遮挡误抓拍
                     print("标准模板已更新 [槽位 {}]:".format(active_slot), tpl_meta)
@@ -604,6 +936,15 @@ def main():
                     while key0.value() == 0 and wait_cnt < 80:
                         time.sleep_ms(10)
                         wait_cnt += 1
+
+            frame_idx += 1
+            if ai_engine.enabled and ai_engine.ready and feats["has_part"]:
+                if (frame_idx % max(1, CONFIG["ai_infer_interval"])) == 0:
+                    div = CONFIG["pool_div"]
+                    roi_small = (roi[0] // div, roi[1] // div, roi[2] // div, roi[3] // div)
+                    ai_cache = ai_engine.infer(small_gray, roi_small, raw_img=raw_img, roi_full=roi)
+            elif not ai_engine.enabled:
+                ai_cache = (True, "GEO_ONLY", 0.0, 0.0)
 
             overlay_canny_from_small(raw_img, small_gray)
 
@@ -640,6 +981,12 @@ def main():
             elif remote_cmd == "CMD:AI_OFF":
                 ai_engine.enabled = False
                 print("KPU AI融合: 关闭")
+            elif remote_cmd == "CMD:ALIGN_ON":
+                align_enabled = True
+                print("位姿配准: 开启")
+            elif remote_cmd == "CMD:ALIGN_OFF":
+                align_enabled = False
+                print("位姿配准: 关闭")
             elif remote_cmd.startswith("CMD:TOL:"):
                 try:
                     parts = remote_cmd[8:].split(",")
@@ -672,11 +1019,10 @@ def main():
                     print("已切换模板槽位:", active_slot)
 
             is_ok, reason = evaluate_quality(feats, tpl_meta)
-            if is_ok and ai_engine.enabled:
-                ai_ok, ai_tag = ai_engine.infer_ok(None)
-                if not ai_ok:
-                    is_ok = False
-                    reason = ai_tag
+            ai_ok, ai_label, ai_conf, ai_ms = ai_cache
+            if is_ok and ai_engine.enabled and ai_engine.ready and not ai_ok:
+                is_ok = False
+                reason = ai_label
             led_r.value(0 if is_ok else 1)
 
             # 非阻塞蜂鸣器定时关闭
@@ -696,11 +1042,18 @@ def main():
                 "seg_cnt": feats["seg_cnt"],
                 "defect_cnt": len(feats["defect_rects"]),
                 "cycle_ms": cycle_ms,
+                "pose_dx": feats.get("pose_dx", 0),
+                "pose_dy": feats.get("pose_dy", 0),
+                "pose_deg": feats.get("pose_deg", 0.0),
+                "ai_label": ai_label,
+                "ai_conf": ai_conf,
+                "ai_ms": ai_ms,
             }
 
             overlay_results(
                 raw_img, feats, tpl_meta, is_ok, reason,
-                cycle_ms, throughput, light_comp, last_code, ok_cnt, ng_cnt, ""
+                cycle_ms, throughput, light_comp, last_code, ok_cnt, ng_cnt, "",
+                align_enabled, ai_label, ai_conf
             )
 
             now_ms = time.ticks_ms()
@@ -769,6 +1122,10 @@ def main():
             pass
         try:
             tim.deinit()
+        except Exception:
+            pass
+        try:
+            ai_engine.release()
         except Exception:
             pass
         if isinstance(sensor, Sensor):

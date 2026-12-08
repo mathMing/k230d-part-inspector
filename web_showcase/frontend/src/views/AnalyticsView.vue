@@ -39,7 +39,7 @@
       <div class="chart-pane">
         <div class="pane-head">
           <span class="pane-title">SPC 面积偏差控制图 (Area Deviation %)</span>
-          <span class="pane-meta">UCL +12% · CL 0% · LCL -12%</span>
+          <span class="pane-meta">UCL +{{ areaLimitPct }}% · CL 0% · LCL -{{ areaLimitPct }}%</span>
         </div>
         <div ref="spcChartEl" class="chart-canvas" />
       </div>
@@ -64,6 +64,7 @@
           :columns="columns"
           :data="records"
           :pagination="{ pageSize: 10 }"
+          :scroll-x="860"
           :bordered="true"
           :single-line="false"
         />
@@ -84,10 +85,13 @@ import { inspectorApi } from "../api/inspector";
 
 const props = defineProps({
   records: { type: Array, default: () => [] },
+  tol: { type: Object, default: () => ({ areaRatio: 0.12 }) },
 });
 
 const emit = defineEmits(["reload"]);
 const message = useMessage();
+
+const areaLimitPct = computed(() => Math.round((Number(props.tol?.areaRatio) || 0.12) * 100));
 
 const spcChartEl = ref(null);
 const cycleChartEl = ref(null);
@@ -182,7 +186,7 @@ const columns = [
               secondary: true,
               onClick: () => {
                 previewSrc.value = row.image_url || row.image_data;
-                previewTitle.value = `${row.timestamp || ""} · ${row.status} [${row.reason || "PASS"}]`;
+                previewTitle.value = `${row.part_code ? row.part_code + " · " : ""}${row.timestamp || ""} · ${row.status} [${row.reason || "PASS"}]`;
                 previewOpen.value = true;
               },
             },
@@ -198,16 +202,33 @@ function renderCharts() {
   if (!cycleChart) cycleChart = echarts.init(cycleChartEl.value);
 
   const ordered = [...props.records].slice(0, 40).reverse();
-  const labels = ordered.map((r, i) => `#${i + 1}`);
+  const openRecordPreview = (params) => {
+    const rec = ordered[params.dataIndex];
+    if (!rec) return;
+    if (rec.image_url || rec.image_data) {
+      previewSrc.value = rec.image_url || rec.image_data;
+      previewTitle.value = `${rec.part_code ? rec.part_code + " · " : ""}${rec.timestamp || ""} · ${rec.status} [${rec.reason || "PASS"}]`;
+      previewOpen.value = true;
+    } else {
+      message.info("该样本未附带图像存档");
+    }
+  };
+  spcChart.off("click");
+  spcChart.on("click", openRecordPreview);
+  cycleChart.off("click");
+  cycleChart.on("click", openRecordPreview);
+  const labels = ordered.map((r, i) => r.part_code || `#${i + 1}`);
   const areas = ordered.map((r) => Number(r.area) || 0);
-  const baseArea = areas.find((a) => a > 0) || 24000;
+  const okBase = ordered.find((r) => r.status === "OK" && Number(r.area) > 0);
+  const baseArea = (okBase ? Number(okBase.area) : areas.find((a) => a > 0)) || 24000;
   const devs = ordered.map((r, idx) => {
     const a = areas[idx];
     if (!a) return 0;
     return Number((((a - baseArea) / baseArea) * 100).toFixed(2));
   });
 
-  const maxAbsDev = Math.max(15, ...devs.map((v) => Math.abs(v)));
+  const limit = areaLimitPct.value;
+  const maxAbsDev = Math.max(limit + 3, ...devs.map((v) => Math.abs(v)));
   const yLimit = Math.ceil(maxAbsDev * 1.15);
 
   spcChart.setOption({
@@ -217,15 +238,15 @@ function renderCharts() {
     xAxis: {
       type: "category",
       data: labels,
-      axisLine: { lineStyle: { color: "#d0d5dd" } },
-      axisLabel: { color: "#4b5563", fontSize: 11 },
+      axisLine: { lineStyle: { color: "#cbd7ea" } },
+      axisLabel: { color: "#475569", fontSize: 11 },
     },
     yAxis: {
       type: "value",
       min: -yLimit,
       max: yLimit,
-      axisLabel: { color: "#4b5563", fontSize: 11, formatter: "{value}%" },
-      splitLine: { lineStyle: { color: "#eef1f5" } },
+      axisLabel: { color: "#475569", fontSize: 11, formatter: "{value}%" },
+      splitLine: { lineStyle: { color: "#eef2f8" } },
     },
     series: [
       {
@@ -236,16 +257,16 @@ function renderCharts() {
         symbolSize: 6,
         lineStyle: { color: "#1d4ed8", width: 2 },
         itemStyle: {
-          color: (p) => (Math.abs(p.value) > 12 ? "#dc2626" : "#16a34a"),
+          color: (p) => (Math.abs(p.value) > limit ? "#dc2626" : "#16a34a"),
         },
         markLine: {
           silent: true,
           symbol: "none",
-          label: { fontSize: 11, color: "#4b5563" },
+          label: { fontSize: 11, color: "#475569" },
           data: [
-            { yAxis: 12, name: "UCL", lineStyle: { color: "#dc2626", type: "dashed" } },
+            { yAxis: limit, name: "UCL", lineStyle: { color: "#dc2626", type: "dashed" } },
             { yAxis: 0, name: "CL", lineStyle: { color: "#1d4ed8", type: "dotted" } },
-            { yAxis: -12, name: "LCL", lineStyle: { color: "#dc2626", type: "dashed" } },
+            { yAxis: -limit, name: "LCL", lineStyle: { color: "#dc2626", type: "dashed" } },
           ],
         },
       },
@@ -260,13 +281,13 @@ function renderCharts() {
     xAxis: {
       type: "category",
       data: labels,
-      axisLine: { lineStyle: { color: "#d0d5dd" } },
-      axisLabel: { color: "#4b5563", fontSize: 11 },
+      axisLine: { lineStyle: { color: "#cbd7ea" } },
+      axisLabel: { color: "#475569", fontSize: 11 },
     },
     yAxis: {
       type: "value",
-      axisLabel: { color: "#4b5563", fontSize: 11, formatter: "{value}ms" },
-      splitLine: { lineStyle: { color: "#eef1f5" } },
+      axisLabel: { color: "#475569", fontSize: 11, formatter: "{value}ms" },
+      splitLine: { lineStyle: { color: "#eef2f8" } },
     },
     series: [
       {
@@ -314,7 +335,7 @@ function handleResize() {
 }
 
 watch(
-  () => props.records,
+  [() => props.records, areaLimitPct],
   async () => {
     await nextTick();
     renderCharts();
@@ -340,7 +361,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: #f3f5f8;
+  background: #edf2f9;
   overflow-y: auto;
 }
 
@@ -348,26 +369,30 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 16px;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 9px 14px;
   background: #ffffff;
-  border-bottom: 1px solid #e2e5ea;
+  border-bottom: 1px solid #d5dfee;
   flex-shrink: 0;
 }
 
 .toolbar-left {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
+  min-width: 0;
 }
 
 .toolbar-title {
   font-size: 13px;
   font-weight: 600;
-  color: #111827;
+  color: #0f172a;
 }
 
 .toolbar-sep {
-  color: #e2e5ea;
+  color: #d5dfee;
 }
 
 .kpi-strip {
@@ -384,14 +409,14 @@ onBeforeUnmount(() => {
 
 .kpi-label {
   font-size: 12px;
-  color: #6b7280;
+  color: #64748b;
 }
 
 .kpi-val {
   font-family: var(--font-num);
   font-size: 13px;
   font-weight: 700;
-  color: #111827;
+  color: #0f172a;
 }
 
 .kpi-val.ok {
@@ -409,23 +434,29 @@ onBeforeUnmount(() => {
 .toolbar-actions {
   display: flex;
   gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .ind-btn {
-  height: 30px;
-  padding: 0 14px;
-  border: 1px solid #d0d5dd;
-  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid #cbd7ea;
+  border-radius: 2px;
   background: #ffffff;
-  color: #1f2937;
-  font-size: 12.5px;
+  color: #1e293b;
+  font-size: 12px;
   font-weight: 500;
-  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.02);
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 
 .ind-btn:hover:not(:disabled) {
-  background: #f8fafc;
+  background: #f4f7fc;
   border-color: #1d4ed8;
   color: #1d4ed8;
 }
@@ -434,6 +465,7 @@ onBeforeUnmount(() => {
   background: #1d4ed8;
   border-color: #1d4ed8;
   color: #ffffff;
+  font-weight: 600;
 }
 
 .ind-btn.primary:hover:not(:disabled) {
@@ -450,7 +482,7 @@ onBeforeUnmount(() => {
 .charts-split {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  border-bottom: 1px solid #e2e5ea;
+  border-bottom: 1px solid #d5dfee;
   background: #ffffff;
   flex-shrink: 0;
 }
@@ -458,7 +490,7 @@ onBeforeUnmount(() => {
 .chart-pane {
   display: flex;
   flex-direction: column;
-  border-right: 1px solid #e2e5ea;
+  border-right: 1px solid #d5dfee;
 }
 
 .chart-pane:last-child {
@@ -469,21 +501,21 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 14px;
-  background: #f8fafc;
-  border-bottom: 1px solid #e2e5ea;
+  padding: 7px 14px;
+  background: #f4f7fc;
+  border-bottom: 1px solid #d5dfee;
 }
 
 .pane-title {
   font-size: 12px;
   font-weight: 600;
-  color: #374151;
+  color: #1e293b;
 }
 
 .pane-meta {
   font-family: var(--font-num);
-  font-size: 12px;
-  color: #6b7280;
+  font-size: 11.5px;
+  color: #64748b;
 }
 
 .chart-canvas {
@@ -495,11 +527,22 @@ onBeforeUnmount(() => {
   flex: 1;
   display: flex;
   flex-direction: column;
-  background: #f3f5f8;
+  background: #edf2f9;
 }
 
 .table-wrap {
-  padding: 12px 16px;
+  padding: 12px 14px;
+  overflow-x: auto;
+}
+
+@media (max-width: 1080px) {
+  .charts-split {
+    grid-template-columns: 1fr;
+  }
+  .chart-pane {
+    border-right: none;
+    border-bottom: 1px solid #d5dfee;
+  }
 }
 
 :deep(.mono-cell) {
@@ -508,14 +551,14 @@ onBeforeUnmount(() => {
 }
 
 :deep(.muted-cell) {
-  color: #9ca3af;
+  color: #64748b;
   font-size: 12px;
 }
 
 .modal-img {
   width: 100%;
   border-radius: 2px;
-  border: 1px solid #e2e5ea;
+  border: 1px solid #d5dfee;
   display: block;
 }
 </style>

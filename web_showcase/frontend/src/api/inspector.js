@@ -9,8 +9,16 @@ async function requestJson(url, options = {}) {
 export const inspectorApi = {
   getRecords: () => requestJson("/api/records"),
   getBoardCode: () => requestJson("/api/board-code"),
+  getModelInfo: () => requestJson("/model_report.json"),
   getStreamStatus: () => requestJson("/api/stream-status"),
+  getPorts: () => requestJson("/api/ports"),
   getPreview: () => requestJson("/api/preview"),
+  syncBoard: (port = "COM9") =>
+    requestJson("/api/sync-board", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ port })
+    }),
   archiveRecord: (payload) =>
     requestJson("/api/archive", {
       method: "POST",

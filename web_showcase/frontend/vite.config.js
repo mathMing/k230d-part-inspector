@@ -8,7 +8,19 @@ export default defineConfig({
   build: {
     outDir: path.resolve(__dirname, "../dist"),
     emptyOutDir: true,
-    chunkSizeWarningLimit: 1800
+    chunkSizeWarningLimit: 1800,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/echarts") || id.includes("node_modules/zrender")) {
+            return "echarts";
+          }
+          if (id.includes("node_modules/naive-ui")) {
+            return "naive-ui";
+          }
+        }
+      }
+    }
   },
   server: {
     port: 5173,

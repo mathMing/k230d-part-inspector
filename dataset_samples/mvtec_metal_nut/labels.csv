@@ -1,0 +1,17 @@
+filename,subtype,label
+mvtec_ok_01.png,good,OK
+mvtec_ok_02.png,good,OK
+mvtec_ok_03.png,good,OK
+mvtec_ok_04.png,good,OK
+mvtec_ng_bent_01.png,bent,NG
+mvtec_ng_bent_02.png,bent,NG
+mvtec_ng_bent_03.png,bent,NG
+mvtec_ng_color_01.png,color,NG
+mvtec_ng_color_02.png,color,NG
+mvtec_ng_color_03.png,color,NG
+mvtec_ng_flip_01.png,flip,NG
+mvtec_ng_flip_02.png,flip,NG
+mvtec_ng_flip_03.png,flip,NG
+mvtec_ng_scratch_01.png,scratch,NG
+mvtec_ng_scratch_02.png,scratch,NG
+mvtec_ng_scratch_03.png,scratch,NG

@@ -17,3 +17,11 @@ web_showcase/frontend/node_modules/
 Thumbs.db
 .vscode/
 .idea/
+
+# Downloaded open-source datasets & intermediate PTQ calibration/validation tensors
+datasets/
+k230d_ai/out/calib_npy/
+k230d_ai/out/val_npy/
+k230d_ai/out/val_manifest.json
+gmodel_dump_dir/
+tmp/

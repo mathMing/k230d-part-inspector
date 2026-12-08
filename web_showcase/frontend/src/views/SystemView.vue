@@ -2,7 +2,7 @@
   <div class="system-view">
     <div class="view-toolbar">
       <div class="toolbar-left">
-        <span class="toolbar-title">端侧工程架构、验收指标 &amp; 板端源码</span>
+        <span class="toolbar-title">端侧工程架构 &amp; 板端源码</span>
         <span class="toolbar-sep">|</span>
         <span class="toolbar-meta">{{ boardPath }}</span>
       </div>
@@ -26,6 +26,62 @@
               <div class="pipe-desc">{{ step.desc }}</div>
             </div>
           </div>
+        </div>
+
+        <div class="pane-head subhead">
+          <span class="pane-title">端侧 KPU 模型实测档案 (MVTec AD)</span>
+          <span class="pane-meta">{{ kmodelMetaLabel }}</span>
+        </div>
+        <div v-if="modelInfo" class="model-card">
+          <div class="model-kpi-grid">
+            <div class="model-kpi">
+              <div class="mk-label">数据集与样本规模</div>
+              <div class="mk-val">{{ modelInfo.dataset || "MVTec AD · metal_nut" }}</div>
+              <div class="mk-sub">训练 {{ modelInfo.train_pool_size }} / 留出验证 {{ modelInfo.val_size }}</div>
+            </div>
+            <div class="model-kpi">
+              <div class="mk-label">网络与端侧体积</div>
+              <div class="mk-val">{{ modelInfo.kmodel?.size_kb ? `${modelInfo.kmodel.size_kb} KB` : "--" }}</div>
+              <div class="mk-sub">
+                {{ modelInfo.arch || "TinyPartNet" }} · {{ (modelInfo.param_count || 0).toLocaleString() }} 参数
+              </div>
+            </div>
+            <div class="model-kpi">
+              <div class="mk-label">INT8 留出准确率</div>
+              <div class="mk-val accent">
+                {{ int8Metrics ? `${int8Metrics.accuracy}%` : (fp32Metrics ? `${fp32Metrics.accuracy}% (FP32)` : "--") }}
+              </div>
+              <div class="mk-sub" v-if="int8Metrics">
+                平衡 {{ int8Metrics.balanced_accuracy ?? "--" }}% · TP={{ int8Metrics.tp }} TN={{ int8Metrics.tn }} FP={{ int8Metrics.fp }} FN={{ int8Metrics.fn }}
+              </div>
+            </div>
+            <div class="model-kpi">
+              <div class="mk-label">Simulator 余弦相似度</div>
+              <div class="mk-val">
+                {{ modelInfo.kmodel?.mean_cosine_sim ?? "--" }}
+              </div>
+              <div class="mk-sub">
+                最低 {{ modelInfo.kmodel?.min_cosine_sim ?? "--" }} · 输入 {{ inputShapeLabel }}
+              </div>
+            </div>
+          </div>
+
+          <div v-if="subtypeEntries.length" class="subtype-row">
+            <span
+              v-for="sub in subtypeEntries"
+              :key="sub.name"
+              class="subtype-chip"
+              :class="{ ok: sub.name === 'good', warn: sub.accuracy < 80 }"
+            >
+              {{ sub.name }} {{ sub.correct }}/{{ sub.total }} ({{ sub.accuracy }}%)
+            </span>
+          </div>
+          <div class="deploy-hint">
+            板端部署路径: <code>/sdcard/models/part_cls.kmodel</code>
+          </div>
+        </div>
+        <div v-else class="model-empty">
+          尚未检测到端侧模型评测报告，请先执行训练与 .kmodel 编译流水线。
         </div>
 
         <div class="pane-head subhead">
@@ -61,11 +117,27 @@ import { PIPELINE_STEPS, ACCEPTANCE_CHECKS } from "../constants/inspectorConfig"
 const props = defineProps({
   boardPath: { type: String, default: "case2_part_inspector.py" },
   boardCode: { type: String, default: "" },
+  modelInfo: { type: Object, default: null },
 });
 
 const message = useMessage();
 
 const lineCount = computed(() => (props.boardCode ? props.boardCode.split("\n").length : 0));
+const fp32Metrics = computed(() => props.modelInfo?.fp32_metrics || null);
+const int8Metrics = computed(() => props.modelInfo?.kmodel?.int8_metrics || null);
+const inputShapeLabel = computed(() => {
+  const shape = props.modelInfo?.kmodel?.input_shape || props.modelInfo?.input_shape;
+  return Array.isArray(shape) && shape.length ? shape.join("×") : "1×3×224×224";
+});
+const kmodelMetaLabel = computed(() => {
+  const km = props.modelInfo?.kmodel;
+  if (!km) return "待构建";
+  return `nncase ${km.nncase_version || "2.9.0"} · INT8`;
+});
+const subtypeEntries = computed(() => {
+  const map = int8Metrics.value?.per_subtype || fp32Metrics.value?.per_subtype || {};
+  return Object.entries(map).map(([name, info]) => ({ name, ...info }));
+});
 
 async function copyCode() {
   if (!props.boardCode) return;
@@ -83,7 +155,7 @@ async function copyCode() {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: #f3f5f8;
+  background: #edf2f9;
   overflow: hidden;
 }
 
@@ -91,44 +163,47 @@ async function copyCode() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 16px;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 9px 14px;
   background: #ffffff;
-  border-bottom: 1px solid #e2e5ea;
+  border-bottom: 1px solid #d5dfee;
   flex-shrink: 0;
 }
 
 .toolbar-left {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
+  min-width: 0;
 }
 
 .toolbar-title {
   font-size: 13px;
   font-weight: 600;
-  color: #111827;
+  color: #0f172a;
 }
 
 .toolbar-sep {
-  color: #e2e5ea;
+  color: #d5dfee;
 }
 
 .toolbar-meta {
   font-family: var(--font-num);
-  font-size: 12px;
-  color: #6b7280;
+  font-size: 11.5px;
+  color: #64748b;
 }
 
 .ind-btn {
-  height: 30px;
-  padding: 0 14px;
+  height: 28px;
+  padding: 0 12px;
   border: 1px solid #1d4ed8;
-  border-radius: 3px;
+  border-radius: 2px;
   background: #1d4ed8;
   color: #ffffff;
-  font-size: 12.5px;
-  font-weight: 500;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -141,7 +216,7 @@ async function copyCode() {
 
 .arch-pane {
   background: #ffffff;
-  border-right: 1px solid #e2e5ea;
+  border-right: 1px solid #d5dfee;
   overflow-y: auto;
 }
 
@@ -149,25 +224,25 @@ async function copyCode() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 14px;
-  background: #f8fafc;
-  border-bottom: 1px solid #e2e5ea;
+  padding: 7px 14px;
+  background: #f4f7fc;
+  border-bottom: 1px solid #d5dfee;
 }
 
 .subhead {
-  border-top: 1px solid #e2e5ea;
+  border-top: 1px solid #d5dfee;
 }
 
 .pane-title {
   font-size: 12px;
   font-weight: 600;
-  color: #374151;
+  color: #1e293b;
 }
 
 .pane-meta {
   font-family: var(--font-num);
-  font-size: 12px;
-  color: #6b7280;
+  font-size: 11.5px;
+  color: #64748b;
 }
 
 .pipeline-list {
@@ -181,8 +256,8 @@ async function copyCode() {
   display: flex;
   gap: 10px;
   padding: 8px 10px;
-  background: #f3f5f8;
-  border: 1px solid #e2e5ea;
+  background: #f4f7fc;
+  border: 1px solid #d5dfee;
   border-radius: 2px;
 }
 
@@ -197,14 +272,105 @@ async function copyCode() {
 .pipe-title {
   font-size: 12px;
   font-weight: 600;
-  color: #111827;
+  color: #0f172a;
   margin-bottom: 2px;
 }
 
 .pipe-desc {
   font-size: 12px;
-  color: #6b7280;
+  color: #475569;
   line-height: 1.45;
+}
+
+.model-card {
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.model-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.model-kpi {
+  padding: 7px 9px;
+  background: #f4f7fc;
+  border: 1px solid #d5dfee;
+  border-radius: 2px;
+}
+
+.mk-label {
+  font-size: 11px;
+  color: #64748b;
+  margin-bottom: 2px;
+}
+
+.mk-val {
+  font-family: var(--font-num);
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.mk-val.accent {
+  color: #1d4ed8;
+}
+
+.mk-sub {
+  font-family: var(--font-num);
+  font-size: 11px;
+  color: #475569;
+  margin-top: 2px;
+}
+
+.subtype-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.subtype-chip {
+  font-family: var(--font-num);
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 2px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+}
+
+.subtype-chip.ok {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #15803d;
+}
+
+.subtype-chip.warn {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #b45309;
+}
+
+.deploy-hint {
+  font-size: 11.5px;
+  color: #475569;
+}
+
+.deploy-hint code {
+  font-family: var(--font-num);
+  color: #0f172a;
+  background: #f1f5f9;
+  padding: 1px 5px;
+  border-radius: 2px;
+}
+
+.model-empty {
+  padding: 12px 14px;
+  font-size: 12px;
+  color: #64748b;
 }
 
 .check-table {
@@ -218,17 +384,17 @@ async function copyCode() {
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
-  border-bottom: 1px solid #eef1f5;
+  border-bottom: 1px solid #eef2f8;
   font-size: 12px;
 }
 
 .check-name {
   font-weight: 600;
-  color: #374151;
+  color: #1e293b;
 }
 
 .check-target {
-  color: #6b7280;
+  color: #64748b;
   font-size: 12px;
 }
 
@@ -255,6 +421,24 @@ async function copyCode() {
   font-family: var(--font-num);
   font-size: 12px;
   line-height: 1.55;
-  color: #374151;
+  color: #1e293b;
+}
+
+@media (max-width: 1080px) {
+  .system-view {
+    overflow-y: auto;
+  }
+  .system-split {
+    grid-template-columns: 1fr;
+    flex: 0 0 auto;
+  }
+  .arch-pane {
+    border-right: none;
+    border-bottom: 1px solid #d5dfee;
+    overflow-y: visible;
+  }
+  .code-viewer {
+    max-height: 460px;
+  }
 }
 </style>

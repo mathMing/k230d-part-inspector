@@ -7,64 +7,131 @@ export function createDefaultRoi() {
 
 export function extractStraightSegments(mask, rw, rh) {
   const segs = [];
-  for (let y = 2; y < rh - 2; y++) {
-    let topStart = -1;
-    let botStart = -1;
+  const MIN_LEN = 96;
+  const MAX_GAP = 3;
+
+  for (let y = 3; y < rh - 3; y++) {
+    let topStart = -1, topEnd = -1, topGap = 0;
+    let botStart = -1, botEnd = -1, botGap = 0;
     for (let x = 2; x < rw - 2; x++) {
       const p = y * rw + x;
-      if (mask[p] && !mask[p - rw]) {
+      const isTop =
+        (mask[p - rw] && !mask[p - 2 * rw]) ||
+        (mask[p] && !mask[p - rw]) ||
+        (mask[p + rw] && !mask[p]);
+      if (isTop) {
         if (topStart < 0) topStart = x;
-      } else {
-        if (topStart >= 0 && x - topStart >= 96) {
-          segs.push({ x1: topStart, y1: y, x2: x, y2: y });
+        topEnd = x;
+        topGap = 0;
+      } else if (topStart >= 0) {
+        topGap++;
+        if (topGap > MAX_GAP) {
+          if (topEnd - topStart >= MIN_LEN) segs.push({ dir: "h", x1: topStart, y1: y, x2: topEnd, y2: y });
+          topStart = -1;
+          topGap = 0;
         }
-        topStart = -1;
       }
-      if (mask[p] && !mask[p + rw]) {
+
+      const isBot =
+        (mask[p - rw] && !mask[p]) ||
+        (mask[p] && !mask[p + rw]) ||
+        (mask[p + rw] && !mask[p + 2 * rw]);
+      if (isBot) {
         if (botStart < 0) botStart = x;
-      } else {
-        if (botStart >= 0 && x - botStart >= 96) {
-          segs.push({ x1: botStart, y1: y, x2: x, y2: y });
+        botEnd = x;
+        botGap = 0;
+      } else if (botStart >= 0) {
+        botGap++;
+        if (botGap > MAX_GAP) {
+          if (botEnd - botStart >= MIN_LEN) segs.push({ dir: "h", x1: botStart, y1: y, x2: botEnd, y2: y });
+          botStart = -1;
+          botGap = 0;
         }
-        botStart = -1;
       }
     }
+    if (topStart >= 0 && topEnd - topStart >= MIN_LEN) segs.push({ dir: "h", x1: topStart, y1: y, x2: topEnd, y2: y });
+    if (botStart >= 0 && botEnd - botStart >= MIN_LEN) segs.push({ dir: "h", x1: botStart, y1: y, x2: botEnd, y2: y });
   }
-  for (let x = 2; x < rw - 2; x++) {
-    let leftStart = -1;
-    let rightStart = -1;
+
+  for (let x = 3; x < rw - 3; x++) {
+    let leftStart = -1, leftEnd = -1, leftGap = 0;
+    let rightStart = -1, rightEnd = -1, rightGap = 0;
     for (let y = 2; y < rh - 2; y++) {
       const p = y * rw + x;
-      if (mask[p] && !mask[p - 1]) {
+      const isLeft =
+        (mask[p - 1] && !mask[p - 2]) ||
+        (mask[p] && !mask[p - 1]) ||
+        (mask[p + 1] && !mask[p]);
+      if (isLeft) {
         if (leftStart < 0) leftStart = y;
-      } else {
-        if (leftStart >= 0 && y - leftStart >= 96) {
-          segs.push({ x1: x, y1: leftStart, x2: x, y2: y });
+        leftEnd = y;
+        leftGap = 0;
+      } else if (leftStart >= 0) {
+        leftGap++;
+        if (leftGap > MAX_GAP) {
+          if (leftEnd - leftStart >= MIN_LEN) segs.push({ dir: "v", x1: x, y1: leftStart, x2: x, y2: leftEnd });
+          leftStart = -1;
+          leftGap = 0;
         }
-        leftStart = -1;
       }
-      if (mask[p] && !mask[p + 1]) {
+
+      const isRight =
+        (mask[p - 1] && !mask[p]) ||
+        (mask[p] && !mask[p + 1]) ||
+        (mask[p + 1] && !mask[p + 2]);
+      if (isRight) {
         if (rightStart < 0) rightStart = y;
-      } else {
-        if (rightStart >= 0 && y - rightStart >= 96) {
-          segs.push({ x1: x, y1: rightStart, x2: x, y2: y });
+        rightEnd = y;
+        rightGap = 0;
+      } else if (rightStart >= 0) {
+        rightGap++;
+        if (rightGap > MAX_GAP) {
+          if (rightEnd - rightStart >= MIN_LEN) segs.push({ dir: "v", x1: x, y1: rightStart, x2: x, y2: rightEnd });
+          rightStart = -1;
+          rightGap = 0;
         }
-        rightStart = -1;
       }
     }
+    if (leftStart >= 0 && leftEnd - leftStart >= MIN_LEN) segs.push({ dir: "v", x1: x, y1: leftStart, x2: x, y2: leftEnd });
+    if (rightStart >= 0 && rightEnd - rightStart >= MIN_LEN) segs.push({ dir: "v", x1: x, y1: rightStart, x2: x, y2: rightEnd });
   }
-  const merged = [];
-  for (const s of segs) {
-    const dup = merged.some(
-      (m) =>
-        Math.abs(m.x1 - s.x1) < 16 &&
-        Math.abs(m.y1 - s.y1) < 16 &&
-        Math.abs(m.x2 - s.x2) < 16 &&
-        Math.abs(m.y2 - s.y2) < 16
-    );
-    if (!dup) merged.push(s);
+
+  const merged = segs.map((s) => ({ ...s }));
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let i = 0; i < merged.length; i++) {
+      const a = merged[i];
+      for (let j = i + 1; j < merged.length; j++) {
+        const b = merged[j];
+        if (a.dir !== b.dir) continue;
+        const canMerge =
+          a.dir === "h"
+            ? Math.abs(a.y1 - b.y1) <= 16 && Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1) >= -16
+            : Math.abs(a.x1 - b.x1) <= 16 && Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1) >= -16;
+        if (canMerge) {
+          if (a.dir === "h") {
+            const ym = Math.round((a.y1 + b.y1) * 0.5);
+            a.x1 = Math.min(a.x1, b.x1);
+            a.x2 = Math.max(a.x2, b.x2);
+            a.y1 = ym;
+            a.y2 = ym;
+          } else {
+            const xm = Math.round((a.x1 + b.x1) * 0.5);
+            a.y1 = Math.min(a.y1, b.y1);
+            a.y2 = Math.max(a.y2, b.y2);
+            a.x1 = xm;
+            a.x2 = xm;
+          }
+          merged.splice(j, 1);
+          changed = true;
+          break;
+        }
+      }
+      if (changed) break;
+    }
   }
-  return merged;
+  return merged.map(({ x1, y1, x2, y2 }) => ({ x1, y1, x2, y2 }));
 }
 
 export function drawCornerRoi(c, x, y, w, h, color) {
@@ -130,8 +197,9 @@ export function renderSceneToSource(srcCtx, { preset, lightBias, uploadedImage, 
 
   const partVal = Math.max(14, Math.min(180, 50 + Math.round(lightBias * 0.62)));
 
-  const cx = 640;
-  const cy = 480;
+  const cx = preset === "shifted_ok" ? 678 : 640;
+  const cy = preset === "shifted_ok" ? 454 : 480;
+  const rotRad = preset === "shifted_ok" ? (14 * Math.PI) / 180 : 0;
   let pw = 460;
   let ph = 332;
   if (preset === "oversize") {
@@ -140,6 +208,13 @@ export function renderSceneToSource(srcCtx, { preset, lightBias, uploadedImage, 
   } else if (preset === "skew") {
     pw = 500;
     ph = 220;
+  }
+
+  if (rotRad !== 0) {
+    srcCtx.save();
+    srcCtx.translate(cx, cy);
+    srcCtx.rotate(rotRad);
+    srcCtx.translate(-cx, -cy);
   }
 
   const x0 = cx - pw / 2;
@@ -218,6 +293,121 @@ export function renderSceneToSource(srcCtx, { preset, lightBias, uploadedImage, 
   srcCtx.arc(cx, cy, boreR + 1.5, 0, Math.PI * 2);
   srcCtx.stroke();
   srcCtx.restore();
+
+  if (rotRad !== 0) {
+    srcCtx.restore();
+  }
+}
+
+function normalizeRad(rad) {
+  let a = rad % Math.PI;
+  if (a >= Math.PI / 2) a -= Math.PI;
+  if (a < -Math.PI / 2) a += Math.PI;
+  return a;
+}
+
+function computeMaskMoments(mask, rw, rh, area, sumX, sumY) {
+  if (area <= 0) {
+    return { cx: rw * 0.5, cy: rh * 0.5, angleRad: 0, orientedAspect: 1 };
+  }
+  const cx = sumX / area;
+  const cy = sumY / area;
+  let mu20 = 0;
+  let mu02 = 0;
+  let mu11 = 0;
+  for (let y = 0; y < rh; y++) {
+    const dy = y - cy;
+    const rowOff = y * rw;
+    for (let x = 0; x < rw; x++) {
+      if (mask[rowOff + x]) {
+        const dx = x - cx;
+        mu20 += dx * dx;
+        mu02 += dy * dy;
+        mu11 += dx * dy;
+      }
+    }
+  }
+  const angleRad = 0.5 * Math.atan2(2 * mu11, mu20 - mu02);
+  const c = Math.cos(angleRad);
+  const s = Math.sin(angleRad);
+  let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+  for (let y = 0; y < rh; y++) {
+    const dy = y - cy;
+    const rowOff = y * rw;
+    for (let x = 0; x < rw; x++) {
+      if (mask[rowOff + x]) {
+        const dx = x - cx;
+        const u = dx * c + dy * s;
+        const v = -dx * s + dy * c;
+        if (u < minU) minU = u;
+        if (u > maxU) maxU = u;
+        if (v < minV) minV = v;
+        if (v > maxV) maxV = v;
+      }
+    }
+  }
+  const du = maxU > minU ? maxU - minU + 1 : 1;
+  const dv = maxV > minV ? maxV - minV + 1 : 1;
+  return { cx, cy, angleRad, orientedAspect: Math.max(du, dv) / Math.max(1, Math.min(du, dv)) };
+}
+
+function warpMaskToTemplate(srcMask, rw, rh, srcCx, srcCy, dstCx, dstCy, rotRad) {
+  const out = new Uint8Array(rw * rh);
+  const c = Math.cos(rotRad);
+  const s = Math.sin(rotRad);
+  for (let y = 0; y < rh; y++) {
+    const dy = y - dstCy;
+    const rowOff = y * rw;
+    for (let x = 0; x < rw; x++) {
+      const dx = x - dstCx;
+      const sx = Math.round(srcCx + dx * c - dy * s);
+      const sy = Math.round(srcCy + dx * s + dy * c);
+      if (sx >= 0 && sx < rw && sy >= 0 && sy < rh) {
+        out[rowOff + x] = srcMask[sy * rw + sx];
+      }
+    }
+  }
+  return out;
+}
+
+function countMaskDiff(a, b) {
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) diff++;
+  }
+  return diff;
+}
+
+function measureMaskFeatures(m, rw, rh) {
+  let perim = 0;
+  let bx0 = rw, by0 = rh, bx1 = -1, by1 = -1;
+  for (let y = 1; y < rh - 1; y++) {
+    const rowOff = y * rw;
+    for (let x = 1; x < rw - 1; x++) {
+      const p = rowOff + x;
+      if (m[p]) {
+        if (x < bx0) bx0 = x;
+        if (x > bx1) bx1 = x;
+        if (y < by0) by0 = y;
+        if (y > by1) by1 = y;
+        if (!m[p - 1] || !m[p + 1] || !m[p - rw] || !m[p + rw]) {
+          perim++;
+        }
+      }
+    }
+  }
+  const bw = bx1 >= bx0 ? bx1 - bx0 + 1 : 0;
+  const bh = by1 >= by0 ? by1 - by0 + 1 : 0;
+  const aspect = bw > 0 && bh > 0 ? Math.max(bw, bh) / Math.min(bw, bh) : 0;
+  return { perim, bw, bh, aspect };
+}
+
+function mapPointFromTpl(px, py, tplCx, tplCy, srcCx, srcCy, rotRad) {
+  const dx = px - tplCx;
+  const dy = py - tplCy;
+  const c = Math.cos(rotRad);
+  const s = Math.sin(rotRad);
+  return [srcCx + dx * c - dy * s, srcCy + dx * s + dy * c];
 }
 
 export function evaluateFrame({
@@ -236,6 +426,8 @@ export function evaluateFrame({
   templateState,
   dragBox,
   viewMode = "overlay",
+  highlightDefectIdx = -1,
+  usePoseAlign = true,
 }) {
   const t0 = performance.now();
   renderSceneToSource(srcCtx, { preset, lightBias, uploadedImage, webcamActive, videoEl, roi });
@@ -274,6 +466,15 @@ export function evaluateFrame({
     norm.set(gray);
     thresh = 128;
   }
+
+  const histRaw = new Uint32Array(64);
+  let histMax = 1;
+  for (let i = 0; i < norm.length; i++) {
+    const b = norm[i] >> 2;
+    const c = ++histRaw[b];
+    if (c > histMax) histMax = c;
+  }
+  const hist = Array.from(histRaw, (v) => v / histMax);
 
   const mask = new Uint8Array(rw * rh);
   let area = 0;
@@ -320,24 +521,84 @@ export function evaluateFrame({
 
   const bw = bx1 >= bx0 ? bx1 - bx0 + 1 : 0;
   const bh = by1 >= by0 ? by1 - by0 + 1 : 0;
-  const aspect = bw > 0 && bh > 0 ? Math.max(bw, bh) / Math.min(bw, bh) : 0;
-  const circularity = perim > 0 ? Math.min(1.0, (4 * Math.PI * area) / (perim * perim)) : 0;
-  const segments = extractStraightSegments(mask, rw, rh);
+  const moments = computeMaskMoments(mask, rw, rh, area, sumX, sumY);
 
-  let activeTpl = templateState;
+  let activeTpl = templateState && templateState.mask ? templateState : null;
+  let evalMask = mask;
+  let alignUsed = false;
+  let alignRad = 0;
+
+  if (activeTpl && activeTpl.mask.length === mask.length && area > 2000 && usePoseAlign && activeTpl.cx !== undefined) {
+    const rawDiff = countMaskDiff(mask, activeTpl.mask);
+    let bestDiff = rawDiff;
+    const dRad = normalizeRad(moments.angleRad - (activeTpl.angleRad || 0));
+    const needRot = moments.orientedAspect >= 1.08 && Math.abs(dRad) >= (2 * Math.PI) / 180;
+    const needShift = Math.hypot(moments.cx - activeTpl.cx, moments.cy - activeTpl.cy) >= 2.0;
+
+    if (needShift || needRot) {
+      const mShift = warpMaskToTemplate(mask, rw, rh, moments.cx, moments.cy, activeTpl.cx, activeTpl.cy, 0);
+      const shiftDiff = countMaskDiff(mShift, activeTpl.mask);
+      if (shiftDiff < bestDiff * 0.85) {
+        evalMask = mShift;
+        alignUsed = true;
+        alignRad = 0;
+        bestDiff = shiftDiff;
+      }
+    }
+    if (needRot) {
+      const m1 = warpMaskToTemplate(mask, rw, rh, moments.cx, moments.cy, activeTpl.cx, activeTpl.cy, dRad);
+      const d1 = countMaskDiff(m1, activeTpl.mask);
+      const m2 = warpMaskToTemplate(mask, rw, rh, moments.cx, moments.cy, activeTpl.cx, activeTpl.cy, dRad + Math.PI);
+      const d2 = countMaskDiff(m2, activeTpl.mask);
+      const mRot = d2 < d1 ? m2 : m1;
+      const rDiff = d2 < d1 ? d2 : d1;
+      const rRad = d2 < d1 ? dRad + Math.PI : dRad;
+      if (rDiff < bestDiff * 0.85) {
+        evalMask = mRot;
+        alignUsed = true;
+        alignRad = rRad;
+        bestDiff = rDiff;
+      }
+    }
+  }
+
+  let evalPerim = perim;
+  let aspect = bw > 0 && bh > 0 ? Math.max(bw, bh) / Math.min(bw, bh) : 0;
+  if (alignUsed) {
+    const mf = measureMaskFeatures(evalMask, rw, rh);
+    if (mf.perim > 0) evalPerim = mf.perim;
+    if (mf.aspect > 0) aspect = mf.aspect;
+  }
+  const circularity = evalPerim > 0 ? Math.min(1.0, (4 * Math.PI * area) / (evalPerim * evalPerim)) : 0;
+  const alignedSegments = extractStraightSegments(evalMask, rw, rh);
+  const segments = alignUsed && activeTpl
+    ? alignedSegments.map((s) => {
+        const [x1, y1] = mapPointFromTpl(s.x1, s.y1, activeTpl.cx, activeTpl.cy, moments.cx, moments.cy, alignRad);
+        const [x2, y2] = mapPointFromTpl(s.x2, s.y2, activeTpl.cx, activeTpl.cy, moments.cx, moments.cy, alignRad);
+        return { x1, y1, x2, y2 };
+      })
+    : alignedSegments;
+
   if (!activeTpl && area > 3200) {
     activeTpl = {
       mask: new Uint8Array(mask),
       area,
-      perim,
+      perim: evalPerim,
       circularity,
       aspect,
-      segCnt: segments.length,
+      segCnt: alignedSegments.length,
+      cx: moments.cx,
+      cy: moments.cy,
+      angleRad: moments.angleRad,
+      angleDeg: (moments.angleRad * 180) / Math.PI,
     };
   }
 
   const defectRects = [];
-  if (activeTpl && activeTpl.mask.length === mask.length && area > 2000) {
+  if (activeTpl && activeTpl.mask.length === evalMask.length && area > 2000) {
+    const diffThresh = Number(tol?.diffThresh ?? 65);
+    const cellDiffRatio = Math.max(0.18, Math.min(0.75, 0.42 * (diffThresh / 65)));
+    const minDefectCells = diffThresh <= 45 ? 2 : diffThresh >= 95 ? 6 : 4;
     const cell = 24;
     const cols = Math.floor(rw / cell);
     const rows = Math.floor(rh / cell);
@@ -348,10 +609,10 @@ export function evaluateFrame({
         for (let dy = 0; dy < cell; dy++) {
           const off = (cy * cell + dy) * rw + cx * cell;
           for (let dx = 0; dx < cell; dx++) {
-            if (mask[off + dx] !== activeTpl.mask[off + dx]) diffPix++;
+            if (evalMask[off + dx] !== activeTpl.mask[off + dx]) diffPix++;
           }
         }
-        if (diffPix > cell * cell * 0.42) diffGrid[cy * cols + cx] = 1;
+        if (diffPix > cell * cell * cellDiffRatio) diffGrid[cy * cols + cx] = 1;
       }
     }
     const visited = new Uint8Array(cols * rows);
@@ -380,13 +641,26 @@ export function evaluateFrame({
             }
           }
         }
-        if (count >= 4) {
-          defectRects.push([
-            roi.x + gx0 * cell,
-            roi.y + gy0 * cell,
-            (gx1 - gx0 + 1) * cell,
-            (gy1 - gy0 + 1) * cell,
-          ]);
+        if (count >= minDefectCells) {
+          const rx0 = gx0 * cell;
+          const ry0 = gy0 * cell;
+          const rbw = (gx1 - gx0 + 1) * cell;
+          const rbh = (gy1 - gy0 + 1) * cell;
+          if (alignUsed) {
+            const pts = [
+              mapPointFromTpl(rx0, ry0, activeTpl.cx, activeTpl.cy, moments.cx, moments.cy, alignRad),
+              mapPointFromTpl(rx0 + rbw, ry0, activeTpl.cx, activeTpl.cy, moments.cx, moments.cy, alignRad),
+              mapPointFromTpl(rx0, ry0 + rbh, activeTpl.cx, activeTpl.cy, moments.cx, moments.cy, alignRad),
+              mapPointFromTpl(rx0 + rbw, ry0 + rbh, activeTpl.cx, activeTpl.cy, moments.cx, moments.cy, alignRad),
+            ];
+            const mx0 = Math.max(0, Math.round(Math.min(...pts.map((p) => p[0]))));
+            const my0 = Math.max(0, Math.round(Math.min(...pts.map((p) => p[1]))));
+            const mx1 = Math.min(rw, Math.round(Math.max(...pts.map((p) => p[0]))));
+            const my1 = Math.min(rh, Math.round(Math.max(...pts.map((p) => p[1]))));
+            defectRects.push([roi.x + mx0, roi.y + my0, Math.max(12, mx1 - mx0), Math.max(12, my1 - my0)]);
+          } else {
+            defectRects.push([roi.x + rx0, roi.y + ry0, rbw, rbh]);
+          }
         }
       }
     }
@@ -404,7 +678,7 @@ export function evaluateFrame({
     if (Math.abs(area - activeTpl.area) / activeTpl.area > tol.areaRatio) {
       isOk = false;
       reason = "AREA_NG";
-    } else if (Math.abs(perim - activeTpl.perim) / Math.max(1, activeTpl.perim) > tol.perimRatio) {
+    } else if (Math.abs(evalPerim - activeTpl.perim) / Math.max(1, activeTpl.perim) > tol.perimRatio) {
       isOk = false;
       reason = "PERIM_NG";
     } else if (Math.abs(circularity - activeTpl.circularity) > tol.circDiff) {
@@ -443,10 +717,10 @@ export function evaluateFrame({
             vd[outIdx + 1] = mask[p] ? 242 : 26;
             vd[outIdx + 2] = mask[p] ? 250 : 34;
           } else {
-            const isDiff = activeTpl && activeTpl.mask.length === mask.length && mask[p] !== activeTpl.mask[p];
+            const isDiff = activeTpl && activeTpl.mask.length === evalMask.length && evalMask[p] !== activeTpl.mask[p];
             if (isDiff) {
               vd[outIdx] = 239; vd[outIdx + 1] = 68; vd[outIdx + 2] = 68;
-            } else if (mask[p]) {
+            } else if (evalMask[p]) {
               vd[outIdx] = 48; vd[outIdx + 1] = 64; vd[outIdx + 2] = 88;
             }
           }
@@ -489,17 +763,24 @@ export function evaluateFrame({
       }
     }
 
-    for (const [dx, dy, dw, dh] of defectRects) {
-      outCtx.strokeStyle = "#da3633";
-      outCtx.lineWidth = 4;
+    for (let idx = 0; idx < defectRects.length; idx++) {
+      const [dx, dy, dw, dh] = defectRects[idx];
+      const isActive = idx === highlightDefectIdx;
+      if (isActive) {
+        outCtx.strokeStyle = "#f59e0b";
+        outCtx.lineWidth = 8;
+        outCtx.strokeRect(dx - 4, dy - 4, dw + 8, dh + 8);
+      }
+      outCtx.strokeStyle = isActive ? "#f59e0b" : "#da3633";
+      outCtx.lineWidth = isActive ? 4 : 3.5;
       outCtx.strokeRect(dx, dy, dw, dh);
-      outCtx.fillStyle = "rgba(218, 54, 51, 0.22)";
+      outCtx.fillStyle = isActive ? "rgba(245, 158, 11, 0.28)" : "rgba(218, 54, 51, 0.20)";
       outCtx.fillRect(dx, dy, dw, dh);
-      outCtx.fillStyle = "#da3633";
-      outCtx.fillRect(dx, Math.max(6, dy - 30), 116, 26);
+      outCtx.fillStyle = isActive ? "#d97706" : "#da3633";
+      outCtx.fillRect(dx, Math.max(6, dy - 30), 134, 26);
       outCtx.fillStyle = "#ffffff";
-      outCtx.font = "bold 16px Microsoft YaHei, sans-serif";
-      outCtx.fillText("缺料/缺陷", dx + 10, Math.max(24, dy - 11));
+      outCtx.font = "bold 15px Microsoft YaHei, sans-serif";
+      outCtx.fillText(`#${idx + 1} 缺料/缺陷`, dx + 8, Math.max(24, dy - 11));
     }
 
     if (dragBox) {
@@ -527,20 +808,37 @@ export function evaluateFrame({
     outCtx.fillText(`${isOk ? "OK" : "NG"} [${reason}]`, 1018, 36);
   }
 
+  const poseDx = alignUsed && activeTpl && activeTpl.cx !== undefined ? Math.round(moments.cx - activeTpl.cx) : 0;
+  const poseDy = alignUsed && activeTpl && activeTpl.cy !== undefined ? Math.round(moments.cy - activeTpl.cy) : 0;
+  const poseDeg = alignUsed && alignRad !== 0 && activeTpl && activeTpl.angleRad !== undefined
+    ? Number(((normalizeRad(moments.angleRad - activeTpl.angleRad) * 180) / Math.PI).toFixed(1))
+    : 0;
+
   return {
     status: isOk ? "OK" : "NG",
     reason,
     area,
-    perim,
+    perim: evalPerim,
     circularity,
     aspect,
     seg_cnt: segments.length,
     defects: defectRects.length,
+    defectRects,
     cycle_ms: cycleMs,
     throughput,
     mask,
+    cx: moments.cx,
+    cy: moments.cy,
+    angleRad: moments.angleRad,
+    angleDeg: (moments.angleRad * 180) / Math.PI,
+    poseDx,
+    poseDy,
+    poseDeg,
+    aligned: alignUsed,
     bboxW: bw,
     bboxH: bh,
+    hist,
+    thresh: Math.round(thresh),
     resolvedTemplate: activeTpl,
   };
 }

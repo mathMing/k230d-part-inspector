@@ -4,17 +4,24 @@
     <section class="viewport-pane">
       <div class="pane-toolbar">
         <div class="tb-left">
-          <span class="pane-title">光学检测视窗</span>
+          <span class="pane-title">光学视窗</span>
           <n-button-group size="tiny">
-            <n-button :type="viewMode === 'overlay' ? 'primary' : 'default'" @click="setViewMode('overlay')">叠加视窗</n-button>
-            <n-button :type="viewMode === 'binary' ? 'primary' : 'default'" @click="setViewMode('binary')">二值掩膜</n-button>
-            <n-button :type="viewMode === 'diff' ? 'primary' : 'default'" @click="setViewMode('diff')">模板差分</n-button>
+            <n-button :type="viewMode === 'overlay' ? 'primary' : 'default'" @click="setViewMode('overlay')">叠加</n-button>
+            <n-button :type="viewMode === 'binary' ? 'primary' : 'default'" @click="setViewMode('binary')">二值</n-button>
+            <n-button :type="viewMode === 'diff' ? 'primary' : 'default'" @click="setViewMode('diff')">差分</n-button>
+          </n-button-group>
+          <span class="tb-sep" />
+          <n-button-group size="tiny">
+            <n-button :type="zoomMode === 'fit' ? 'primary' : 'default'" @click="zoomMode = 'fit'">适应</n-button>
+            <n-button :type="zoomMode === '100' ? 'primary' : 'default'" @click="zoomMode = '100'">1:1</n-button>
           </n-button-group>
           <span class="tb-sep" />
           <n-space size="small" align="center">
             <n-checkbox v-model:checked="useLightComp" @update:checked="run">光照补偿</n-checkbox>
+            <n-checkbox v-model:checked="usePoseAlign" @update:checked="onTogglePoseAlign">位姿配准</n-checkbox>
             <n-checkbox v-model:checked="showEdges" @update:checked="run">Canny</n-checkbox>
             <n-checkbox v-model:checked="showSegs" @update:checked="run">LSD</n-checkbox>
+            <n-checkbox v-model:checked="showCrosshair">准星</n-checkbox>
           </n-space>
         </div>
         <div class="tb-right mono">
@@ -23,25 +30,31 @@
         </div>
       </div>
 
-      <div class="canvas-stage">
-        <canvas
-          ref="canvasRef"
-          :width="WORK_W"
-          :height="WORK_H"
-          :class="{ 'drag-mode': dragRoiMode }"
-          @mousedown="onMouseDown"
-          @mousemove="onMouseMove"
-          @mouseleave="cursorPos = null"
-        />
+      <div class="canvas-stage" :class="{ 'zoom-100': zoomMode === '100' }">
+        <div class="canvas-wrap">
+          <canvas
+            ref="canvasRef"
+            :width="WORK_W"
+            :height="WORK_H"
+            :class="{ 'drag-mode': dragRoiMode }"
+            @mousedown="onMouseDown"
+            @mousemove="onMouseMove"
+            @mouseleave="onMouseLeave"
+          />
+          <template v-if="showCrosshair && cursorPos">
+            <div class="crosshair-h" :style="{ top: `${(cursorPos.y / WORK_H) * 100}%` }" />
+            <div class="crosshair-v" :style="{ left: `${(cursorPos.x / WORK_W) * 100}%` }" />
+          </template>
+        </div>
         <video ref="videoRef" autoplay playsinline muted style="display:none" />
       </div>
 
       <div class="telemetry-strip mono">
-        <span>分辨率 1280×960</span>
         <span>ROI ({{ roi.x }}, {{ roi.y }}, {{ roi.w }}×{{ roi.h }})</span>
+        <span>位姿 Δ({{ evalRes.poseDx >= 0 ? "+" : "" }}{{ evalRes.poseDx }}, {{ evalRes.poseDy >= 0 ? "+" : "" }}{{ evalRes.poseDy }}) {{ evalRes.poseDeg >= 0 ? "+" : "" }}{{ evalRes.poseDeg.toFixed(1) }}°</span>
         <span>坐标 {{ cursorPos ? `(${cursorPos.x}, ${cursorPos.y})` : "(--, --)" }}</span>
+        <span>像素 {{ cursorPixel ? `Y=${cursorPixel.y} RGB(${cursorPixel.r},${cursorPixel.g},${cursorPixel.b})` : "--" }}</span>
         <span>比例尺 {{ mmPerPx > 0 ? `${mmPerPx.toFixed(3)} mm/px` : "像素模式" }}</span>
-        <span>光照补偿 {{ useLightComp ? "自适应" : "固定阈值" }}</span>
       </div>
 
       <!-- 底部紧凑 2 排硬件控制台 -->
@@ -62,35 +75,43 @@
           </div>
           <div class="slider-group">
             <span class="ctrl-key">光照 <b class="mono readout-pill">{{ lightText }}</b></span>
-            <n-slider v-model:value="lightBias" :min="-85" :max="85" :step="1" style="width:150px" @update:value="run" />
+            <n-slider v-model:value="lightBias" :min="-85" :max="85" :step="1" style="width:150px" @update:value="scheduleRun" />
           </div>
           <span class="muted mono" style="font-size:11.5px">{{ tplStatus }}</span>
         </div>
 
         <div class="ctrl-band between">
           <div class="ctrl-group">
-            <n-button size="tiny" type="primary" @click="calibrateTemplate">标定模板 (K0)</n-button>
-            <n-button size="tiny" type="success" @click="archiveCurrent">编号存档 (K1)</n-button>
+            <n-button size="tiny" type="primary" title="快捷键 T" @click="calibrateTemplate">标定模板 (K0)</n-button>
+            <n-button size="tiny" type="success" title="快捷键 K" @click="archiveCurrent">编号存档 (K1)</n-button>
             <span class="dock-sep" />
             <n-button size="tiny" @click="triggerUpload">导入图片</n-button>
             <input ref="fileInputRef" type="file" accept="image/*" hidden @change="onFileUpload" />
             <n-button size="tiny" @click="toggleWebcam">{{ webcamActive ? "关闭相机" : "摄像头" }}</n-button>
             <n-button size="tiny" :type="dragRoiMode ? 'warning' : 'default'" @click="toggleDragRoi">框选 ROI</n-button>
-            <n-button size="tiny" @click="resetRoi">重置</n-button>
+            <n-button size="tiny" title="快捷键 R" @click="resetRoi">重置</n-button>
           </div>
 
           <div class="ctrl-group">
-            <span class="ctrl-key">比例尺</span>
-            <n-input-number v-model:value="refMm" size="tiny" :min="1" :max="500" :step="0.5" style="width:74px" />
-            <n-button size="tiny" @click="calibrateScale">标定</n-button>
-            <span class="dock-sep" />
-            <n-select v-model:value="activeSlot" size="tiny" :options="TEMPLATE_SLOTS" style="width:116px" />
-            <n-button size="tiny" @click="saveSlot">存入</n-button>
-            <n-button size="tiny" @click="loadSlot">加载</n-button>
-            <span class="dock-sep" />
             <n-button size="tiny" :type="voiceAlertEnabled ? 'primary' : 'default'" @click="toggleVoice">
               语音: {{ voiceAlertEnabled ? "开" : "关" }}
             </n-button>
+            <n-button size="tiny" :type="showAdvancedDock ? 'primary' : 'default'" @click="showAdvancedDock = !showAdvancedDock">
+              比例尺与槽位 {{ showAdvancedDock ? "▴" : "▾" }}
+            </n-button>
+          </div>
+        </div>
+
+        <div v-if="showAdvancedDock" class="ctrl-band">
+          <div class="ctrl-group">
+            <span class="ctrl-key">比例尺 (mm)</span>
+            <n-input-number v-model:value="refMm" size="tiny" :min="1" :max="500" :step="0.5" style="width:74px" />
+            <n-button size="tiny" @click="calibrateScale">标定</n-button>
+            <span class="dock-sep" />
+            <span class="ctrl-key">模板槽位</span>
+            <n-select v-model:value="activeSlot" size="tiny" :options="TEMPLATE_SLOTS" style="width:146px" />
+            <n-button size="tiny" @click="saveSlot">存入</n-button>
+            <n-button size="tiny" @click="loadSlot">加载</n-button>
           </div>
         </div>
       </div>
@@ -110,38 +131,69 @@
 
       <div class="insp-section">
         <div class="insp-header">
-          <span>几何量测读数 (F2-1)</span>
+          <span>几何量测</span>
           <span class="mono muted">{{ records.length }} 件 · 良率 {{ yieldRate }}%</span>
         </div>
-        <div class="prop-table">
-          <div class="prop-row" v-for="m in metricRows" :key="m.label">
-            <div class="prop-top">
-              <span class="prop-name">{{ m.label }}</span>
-              <span class="prop-val mono">{{ m.valText }}</span>
-            </div>
-            <div class="prop-bar-track">
-              <div class="prop-bar-fill" :style="{ width: `${m.pct}%`, background: m.color }" />
-            </div>
-            <div class="prop-sub mono">{{ m.sub }}</div>
+        <table class="metro-table mono">
+          <thead>
+            <tr>
+              <th>量测项</th>
+              <th class="num">实测</th>
+              <th class="num">基准</th>
+              <th class="num">偏差</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="m in metricRows" :key="m.label">
+              <td class="m-name">{{ m.label }}</td>
+              <td class="num m-val">{{ m.valText }}</td>
+              <td class="num m-ref">{{ m.refText }}</td>
+              <td class="num m-delta" :style="{ color: m.color }">{{ m.deltaText }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="hist-block">
+          <div class="hist-head mono">
+            <span>ROI 灰度分布</span>
+            <span>阈值 T={{ evalRes.thresh }} ({{ useLightComp ? "自适应" : "固定" }})</span>
           </div>
+          <canvas ref="histCanvasRef" width="320" height="48" class="hist-canvas" />
         </div>
       </div>
 
       <div class="insp-section">
-        <div class="insp-header"><span>缺料定位 (任务 3)</span></div>
+        <div class="insp-header"><span>缺陷定位</span></div>
         <div class="defect-note" :class="evalRes.defects > 0 ? 'alert' : 'clean'">
-          {{ evalRes.defects > 0 ? `检出 ${evalRes.defects} 处缺料/轮廓差异（已红框标定）` : "无局部缺料或轮廓差异" }}
+          {{ evalRes.defects > 0 ? `检出 ${evalRes.defects} 处缺料/轮廓差异（悬停高亮定位）` : "无局部缺料或轮廓差异" }}
+        </div>
+        <div v-if="evalRes.defectRects && evalRes.defectRects.length" class="defect-list">
+          <div
+            v-for="(box, idx) in evalRes.defectRects"
+            :key="idx"
+            class="defect-item mono"
+            :class="{ active: activeDefectIdx === idx }"
+            @mouseenter="highlightDefect(idx)"
+            @mouseleave="highlightDefect(-1)"
+          >
+            <span class="defect-tag">#{{ idx + 1 }}</span>
+            <span>({{ box[0] }}, {{ box[1] }})</span>
+            <span class="muted">{{ box[2] }}×{{ box[3] }}px</span>
+          </div>
         </div>
       </div>
 
       <div class="insp-section">
         <div class="insp-header">
           <span>K230D 投屏与遥控</span>
-          <span class="mono muted">{{ previewState.running ? "ONLINE" : "OFFLINE" }}</span>
+          <div style="display:flex;align-items:center;gap:6px">
+            <span v-if="latestAiTag" class="ai-chip mono">{{ latestAiTag }}</span>
+            <n-button size="tiny" :loading="syncingBoard" @click="syncFromBoard">同步 SD 卡</n-button>
+            <span class="mono muted">{{ previewState.running ? "ONLINE" : "OFFLINE" }}</span>
+          </div>
         </div>
         <div class="mirror-box">
           <img v-if="previewState.running && previewState.image_data_url" :src="previewState.image_data_url" alt="K230D 实时投屏" />
-          <span v-else class="muted" style="font-size:11px">未联机（点击顶栏「连接 K230D」可同步画面）</span>
+          <span v-else class="muted" style="font-size:11px">未联机（点击顶栏「连接 ({{ selectedPort }})」可同步画面）</span>
         </div>
         <div class="remote-grid">
           <n-button size="tiny" @click="sendRemote('CMD:K0')">标定 K0</n-button>
@@ -160,11 +212,11 @@
       </div>
 
       <div class="insp-section" style="border-bottom:none">
-        <div class="insp-header">
-          <span>动态公差参数</span>
-          <n-button size="tiny" @click="applyTolToBoard">下发板端</n-button>
+        <div class="insp-header clickable" @click="showTolPanel = !showTolPanel">
+          <span>动态公差参数 {{ showTolPanel ? "▾" : "▸" }}</span>
+          <n-button size="tiny" @click.stop="applyTolToBoard">下发板端</n-button>
         </div>
-        <div class="tol-grid">
+        <div v-if="showTolPanel" class="tol-grid">
           <div>
             <span class="tol-lbl mono">面积 ±{{ tolAreaPct }}%</span>
             <n-slider v-model:value="tolAreaPct" :min="5" :max="30" @update:value="onTolChange" />
@@ -197,12 +249,15 @@ import { WORK_W, WORK_H, createDefaultRoi, evaluateFrame } from "../utils/vision
 const props = defineProps({
   records: { type: Array, required: true },
   previewFrame: { type: Object, default: () => ({ running: false, image_data_url: "" }) },
-  voiceAlertEnabled: { type: Boolean, required: true }
+  voiceAlertEnabled: { type: Boolean, required: true },
+  tol: { type: Object, required: true },
+  selectedPort: { type: String, default: "COM9" }
 });
-const emit = defineEmits(["archived", "update:voiceAlertEnabled", "calibrated"]);
+const emit = defineEmits(["archived", "update:voiceAlertEnabled", "calibrated", "update:tol"]);
 
 const msg = useMessage();
 const canvasRef = ref(null);
+const histCanvasRef = ref(null);
 const videoRef = ref(null);
 const fileInputRef = ref(null);
 
@@ -213,21 +268,34 @@ const srcCtx = srcCanvas.getContext("2d", { willReadFrequently: true });
 
 const preset = ref("ok");
 const viewMode = ref("overlay");
+const zoomMode = ref("fit");
+const showAdvancedDock = ref(false);
+const showTolPanel = ref(false);
 const lightBias = ref(0);
 const useLightComp = ref(true);
+const usePoseAlign = ref(true);
 const showEdges = ref(true);
 const showSegs = ref(true);
+const showCrosshair = ref(true);
 const uploadedImage = ref(null);
 const webcamActive = ref(false);
 let webcamStream = null;
 let animHandle = null;
+let runRafId = null;
+
+function scheduleRun() {
+  if (runRafId !== null) return;
+  runRafId = requestAnimationFrame(() => {
+    runRafId = null;
+    run();
+  });
+}
 
 const roi = reactive(createDefaultRoi());
-const tolAreaPct = ref(12);
-const tolPerimPct = ref(15);
-const tolCircPct = ref(18);
-const tolDiff = ref(65);
-const tol = reactive({ areaRatio: 0.12, perimRatio: 0.15, circDiff: 0.18, aspectDiff: 0.20, segDiff: 1 });
+const tolAreaPct = ref(Math.round((props.tol.areaRatio ?? 0.12) * 100));
+const tolPerimPct = ref(Math.round((props.tol.perimRatio ?? 0.15) * 100));
+const tolCircPct = ref(Math.round((props.tol.circDiff ?? 0.18) * 100));
+const tolDiff = ref(props.tol.diffThresh ?? 65);
 
 const templateState = ref(null);
 const tplStatus = ref("模板: 默认标准件");
@@ -237,12 +305,14 @@ const activeSlot = ref("A");
 
 const dragRoiMode = ref(false);
 const cursorPos = ref(null);
+const cursorPixel = ref(null);
 let dragStart = null;
 let dragCur = null;
 
 const autoCount = ref(false);
 const beepEnabled = ref(true);
 const aiEnabled = ref(false);
+const syncingBoard = ref(false);
 const previewState = reactive({ running: false, image_data_url: "" });
 
 watch(
@@ -257,14 +327,23 @@ watch(
 
 const evalRes = reactive({
   status: "OK", reason: "PASS", area: 0, perim: 0,
-  circularity: 0, aspect: 0, seg_cnt: 0, defects: 0,
-  cycle_ms: 0, throughput: 0, mask: null, bboxW: 0
+  circularity: 0, aspect: 0, seg_cnt: 0, defects: 0, defectRects: [],
+  cycle_ms: 0, throughput: 0, mask: null, cx: 0, cy: 0, angleRad: 0, angleDeg: 0,
+  poseDx: 0, poseDy: 0, poseDeg: 0, bboxW: 0, hist: [], thresh: 128
+});
+const activeDefectIdx = ref(-1);
+
+const latestAiTag = computed(() => {
+  const top = props.records[0];
+  if (!top || !top.ai_label || top.ai_label === "GEO_ONLY") return "";
+  const pct = top.ai_conf > 0 ? ` ${(top.ai_conf * 100).toFixed(0)}%` : "";
+  return `${top.ai_label}${pct}`;
 });
 
 const lightText = computed(() =>
   lightBias.value === 0 ? "0%" : (lightBias.value > 0 ? `+${lightBias.value}` : `${lightBias.value}`)
 );
-const lastCode = computed(() => (props.records.length ? props.records[props.records.length - 1].part_code : "--"));
+const lastCode = computed(() => (props.records.length ? props.records[0].part_code : "--"));
 const yieldRate = computed(() => {
   if (!props.records.length) return "--";
   const ok = props.records.filter((r) => r.status === "OK").length;
@@ -273,7 +352,7 @@ const yieldRate = computed(() => {
 
 function barInfo(diff, maxTol) {
   const pct = Math.min(100, Math.max(6, Math.round((Math.abs(diff) / Math.max(0.001, maxTol)) * 100)));
-  const color = Math.abs(diff) > maxTol ? "#da3633" : (pct > 70 ? "#d29922" : "#2ea043");
+  const color = Math.abs(diff) > maxTol ? "#dc2626" : (pct > 70 ? "#d97706" : "#16a34a");
   return { pct, color };
 }
 
@@ -286,17 +365,49 @@ const metricRows = computed(() => {
   const tSeg = templateState.value ? templateState.value.segCnt : evalRes.seg_cnt;
   const sDiff = evalRes.seg_cnt - tSeg;
 
-  const aMm = mmPerPx.value > 0 ? ` (${(evalRes.area * mmPerPx.value * mmPerPx.value).toFixed(1)}mm²)` : "";
-  const pMm = mmPerPx.value > 0 ? ` (${(evalRes.perim * mmPerPx.value).toFixed(1)}mm)` : "";
+  const aMm = mmPerPx.value > 0 ? ` / ${(evalRes.area * mmPerPx.value * mmPerPx.value).toFixed(1)}mm²` : "";
+  const pMm = mmPerPx.value > 0 ? ` / ${(evalRes.perim * mmPerPx.value).toFixed(1)}mm` : "";
 
   return [
-    { label: "面积", valText: `${evalRes.area}px${aMm}`, sub: `基准 ${tpl.area} · ${(aDiff * 100).toFixed(1)}%`, ...barInfo(aDiff, tol.areaRatio) },
-    { label: "周长", valText: `${evalRes.perim}px${pMm}`, sub: `基准 ${tpl.perim} · ${(pDiff * 100).toFixed(1)}%`, ...barInfo(pDiff, tol.perimRatio) },
-    { label: "圆度", valText: evalRes.circularity.toFixed(3), sub: `基准 ${tpl.circularity.toFixed(3)} · ${cDiff >= 0 ? "+" : ""}${cDiff.toFixed(3)}`, ...barInfo(cDiff, tol.circDiff) },
-    { label: "长宽比", valText: evalRes.aspect.toFixed(2), sub: `基准 ${tpl.aspect.toFixed(2)} · ${aspDiff >= 0 ? "+" : ""}${aspDiff.toFixed(2)}`, ...barInfo(aspDiff, tol.aspectDiff) },
-    { label: "LSD 棱边", valText: `${evalRes.seg_cnt} / ${tSeg}`, sub: `差值 ${sDiff >= 0 ? "+" : ""}${sDiff} 条`, ...barInfo(sDiff, tol.segDiff) }
+    { label: "面积", valText: `${evalRes.area}${aMm}`, refText: `${tpl.area}`, deltaText: `${aDiff >= 0 ? "+" : ""}${(aDiff * 100).toFixed(1)}%`, ...barInfo(aDiff, props.tol.areaRatio) },
+    { label: "周长", valText: `${evalRes.perim}${pMm}`, refText: `${tpl.perim}`, deltaText: `${pDiff >= 0 ? "+" : ""}${(pDiff * 100).toFixed(1)}%`, ...barInfo(pDiff, props.tol.perimRatio) },
+    { label: "圆度", valText: evalRes.circularity.toFixed(3), refText: tpl.circularity.toFixed(3), deltaText: `${cDiff >= 0 ? "+" : ""}${cDiff.toFixed(3)}`, ...barInfo(cDiff, props.tol.circDiff) },
+    { label: "长宽比", valText: evalRes.aspect.toFixed(2), refText: tpl.aspect.toFixed(2), deltaText: `${aspDiff >= 0 ? "+" : ""}${aspDiff.toFixed(2)}`, ...barInfo(aspDiff, props.tol.aspectDiff) },
+    { label: "LSD棱边", valText: `${evalRes.seg_cnt}`, refText: `${tSeg}`, deltaText: `${sDiff >= 0 ? "+" : ""}${sDiff}`, ...barInfo(sDiff, props.tol.segDiff) }
   ];
 });
+
+function drawHistogram(hist, thresh) {
+  const c = histCanvasRef.value;
+  if (!c || !Array.isArray(hist) || !hist.length) return;
+  const ctx = c.getContext("2d");
+  const w = c.width;
+  const h = c.height;
+  ctx.fillStyle = "#f4f7fc";
+  ctx.fillRect(0, 0, w, h);
+
+  const bins = hist.length;
+  const step = w / bins;
+  const barW = Math.max(2, step - 1);
+  const tBin = (thresh / 255) * bins;
+
+  for (let i = 0; i < bins; i++) {
+    const bh = Math.max(1, Math.round(hist[i] * (h - 6)));
+    ctx.fillStyle = i < tBin ? "#1d4ed8" : "#94a3b8";
+    ctx.fillRect(Math.round(i * step), h - bh, Math.floor(barW), bh);
+  }
+
+  const tx = Math.max(1, Math.min(w - 2, Math.round((thresh / 255) * w)));
+  ctx.save();
+  ctx.strokeStyle = "#dc2626";
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([3, 2]);
+  ctx.beginPath();
+  ctx.moveTo(tx + 0.5, 0);
+  ctx.lineTo(tx + 0.5, h);
+  ctx.stroke();
+  ctx.restore();
+}
 
 function run() {
   if (!canvasRef.value) return null;
@@ -307,15 +418,23 @@ function run() {
       : null;
 
   const res = evaluateFrame({
-    srcCtx, outCtx, roi, tol,
+    srcCtx, outCtx, roi, tol: props.tol,
     preset: preset.value, lightBias: lightBias.value,
     useLightComp: useLightComp.value, showEdges: showEdges.value,
     showSegs: showSegs.value, uploadedImage: uploadedImage.value,
     webcamActive: webcamActive.value, videoEl: videoRef.value,
-    templateState: templateState.value, dragBox, viewMode: viewMode.value
+    templateState: templateState.value, dragBox, viewMode: viewMode.value,
+    highlightDefectIdx: activeDefectIdx.value,
+    usePoseAlign: usePoseAlign.value
   });
 
   Object.assign(evalRes, res);
+  if (Array.isArray(res.hist)) {
+    drawHistogram(res.hist, res.thresh ?? 128);
+  }
+  if (activeDefectIdx.value >= (res.defectRects?.length || 0)) {
+    activeDefectIdx.value = -1;
+  }
   if (!templateState.value && res.resolvedTemplate) {
     templateState.value = res.resolvedTemplate;
     emit("calibrated", res.resolvedTemplate);
@@ -323,13 +442,22 @@ function run() {
   return res;
 }
 
-function selectPreset(k) { uploadedImage.value = null; preset.value = k; run(); }
+function selectPreset(k) { uploadedImage.value = null; activeDefectIdx.value = -1; preset.value = k; run(); }
 function setViewMode(m) { viewMode.value = m; run(); }
+function highlightDefect(idx) { activeDefectIdx.value = idx; run(); }
+function onTogglePoseAlign() {
+  run();
+  sendRemote(usePoseAlign.value ? "CMD:ALIGN_ON" : "CMD:ALIGN_OFF", true);
+}
 
 function calibrateTemplate() {
   const res = run();
   if (!res || res.area < 800) { msg.error("未检测到有效零件"); return; }
-  templateState.value = { mask: new Uint8Array(res.mask), area: res.area, perim: res.perim, circularity: res.circularity, aspect: res.aspect, segCnt: res.seg_cnt };
+  templateState.value = {
+    mask: new Uint8Array(res.mask),
+    area: res.area, perim: res.perim, circularity: res.circularity, aspect: res.aspect, segCnt: res.seg_cnt,
+    cx: res.cx, cy: res.cy, angleRad: res.angleRad, angleDeg: res.angleDeg
+  };
   emit("calibrated", templateState.value);
   tplStatus.value = `已标定 (${res.area}px/${res.seg_cnt}边)`;
   run();
@@ -343,6 +471,8 @@ async function archiveCurrent() {
     status: evalRes.status, reason: evalRes.reason, area: evalRes.area,
     perim: evalRes.perim, circularity: evalRes.circularity, aspect: evalRes.aspect,
     seg_cnt: evalRes.seg_cnt, defects: evalRes.defects, cycle_ms: evalRes.cycle_ms,
+    pose_dx: evalRes.poseDx, pose_dy: evalRes.poseDy, pose_deg: evalRes.poseDeg,
+    ai_label: aiEnabled.value ? "AI_SIM" : "GEO_ONLY", ai_conf: 0,
     image_data_url: dataUrl, source: "sim"
   });
   if (out.ok) {
@@ -395,13 +525,27 @@ async function resetRoi() {
 
 function canvasCoords(e) {
   const rect = canvasRef.value.getBoundingClientRect();
-  return { x: Math.round(((e.clientX - rect.left) / rect.width) * WORK_W), y: Math.round(((e.clientY - rect.top) / rect.height) * WORK_H) };
+  return {
+    x: Math.max(0, Math.min(WORK_W - 1, Math.round(((e.clientX - rect.left) / rect.width) * WORK_W))),
+    y: Math.max(0, Math.min(WORK_H - 1, Math.round(((e.clientY - rect.top) / rect.height) * WORK_H)))
+  };
 }
 function onMouseDown(e) { if (dragRoiMode.value) { dragStart = canvasCoords(e); dragCur = dragStart; } }
 function onMouseMove(e) {
   const pt = canvasCoords(e);
   cursorPos.value = pt;
+  const px = srcCtx.getImageData(pt.x, pt.y, 1, 1).data;
+  cursorPixel.value = {
+    r: px[0],
+    g: px[1],
+    b: px[2],
+    y: Math.round(0.299 * px[0] + 0.587 * px[1] + 0.114 * px[2])
+  };
   if (dragRoiMode.value && dragStart) { dragCur = pt; run(); }
+}
+function onMouseLeave() {
+  cursorPos.value = null;
+  cursorPixel.value = null;
 }
 function onMouseUp() {
   if (!dragRoiMode.value || !dragStart || !dragCur) return;
@@ -425,9 +569,16 @@ function saveSlot() {
   if (!evalRes.mask || evalRes.area < 500) { msg.error("无有效零件"); return; }
   let store = {};
   try { store = JSON.parse(localStorage.getItem("k230d_tpl_slots") || "{}"); } catch {}
-  store[activeSlot.value] = { area: evalRes.area, perim: evalRes.perim, circularity: evalRes.circularity, aspect: evalRes.aspect, segCnt: evalRes.seg_cnt, roi: { ...roi }, mask: Array.from(evalRes.mask), tol: { ...tol } };
+  store[activeSlot.value] = {
+    area: evalRes.area, perim: evalRes.perim, circularity: evalRes.circularity, aspect: evalRes.aspect, segCnt: evalRes.seg_cnt,
+    cx: evalRes.cx, cy: evalRes.cy, angleRad: evalRes.angleRad, angleDeg: evalRes.angleDeg,
+    roi: { ...roi }, mask: Array.from(evalRes.mask), tol: { ...props.tol }
+  };
   localStorage.setItem("k230d_tpl_slots", JSON.stringify(store));
-  templateState.value = { mask: new Uint8Array(evalRes.mask), area: evalRes.area, perim: evalRes.perim, circularity: evalRes.circularity, aspect: evalRes.aspect, segCnt: evalRes.seg_cnt };
+  templateState.value = {
+    mask: new Uint8Array(evalRes.mask), area: evalRes.area, perim: evalRes.perim, circularity: evalRes.circularity, aspect: evalRes.aspect, segCnt: evalRes.seg_cnt,
+    cx: evalRes.cx, cy: evalRes.cy, angleRad: evalRes.angleRad, angleDeg: evalRes.angleDeg
+  };
   emit("calibrated", templateState.value);
   tplStatus.value = `槽位 ${activeSlot.value} (${evalRes.area}px)`;
   run();
@@ -440,8 +591,17 @@ function loadSlot() {
   const item = store[activeSlot.value];
   if (item && item.mask) {
     if (item.roi) Object.assign(roi, item.roi);
-    templateState.value = { mask: new Uint8Array(item.mask), area: item.area, perim: item.perim, circularity: item.circularity, aspect: item.aspect, segCnt: item.segCnt };
-    if (item.tol) Object.assign(tol, item.tol);
+    templateState.value = {
+      mask: new Uint8Array(item.mask), area: item.area, perim: item.perim, circularity: item.circularity, aspect: item.aspect, segCnt: item.segCnt,
+      cx: item.cx ?? roi.w * 0.5, cy: item.cy ?? roi.h * 0.5, angleRad: item.angleRad ?? 0, angleDeg: item.angleDeg ?? 0
+    };
+    if (item.tol) {
+      emit("update:tol", item.tol);
+      tolAreaPct.value = Math.round((item.tol.areaRatio ?? 0.12) * 100);
+      tolPerimPct.value = Math.round((item.tol.perimRatio ?? 0.15) * 100);
+      tolCircPct.value = Math.round((item.tol.circDiff ?? 0.18) * 100);
+      tolDiff.value = item.tol.diffThresh ?? tolDiff.value;
+    }
     emit("calibrated", templateState.value);
     tplStatus.value = `槽位 ${activeSlot.value} (${item.area}px)`;
     run();
@@ -453,6 +613,23 @@ function loadSlot() {
 }
 
 function toggleVoice() { emit("update:voiceAlertEnabled", !props.voiceAlertEnabled); }
+
+async function syncFromBoard() {
+  syncingBoard.value = true;
+  try {
+    const out = await inspectorApi.syncBoard(props.selectedPort || "COM9");
+    if (out?.ok) {
+      msg.success(out.message || "已同步板端存档");
+      emit("archived");
+    } else {
+      msg.warning(out?.message || "同步板端存档失败");
+    }
+  } catch (err) {
+    msg.error(`同步失败: ${err?.message || "网络异常"}`);
+  } finally {
+    syncingBoard.value = false;
+  }
+}
 
 async function sendRemote(cmd, silent = false) {
   try {
@@ -466,24 +643,52 @@ async function toggleAutoCount() { const n = !autoCount.value; if (await sendRem
 async function toggleBeep() { const n = !beepEnabled.value; if (await sendRemote(n ? "CMD:BEEP_ON" : "CMD:BEEP_OFF")) beepEnabled.value = n; }
 async function toggleAi() { const n = !aiEnabled.value; if (await sendRemote(n ? "CMD:AI_ON" : "CMD:AI_OFF")) aiEnabled.value = n; }
 
+function emitTolPatch() {
+  emit("update:tol", {
+    areaRatio: tolAreaPct.value / 100.0,
+    perimRatio: tolPerimPct.value / 100.0,
+    circDiff: tolCircPct.value / 100.0,
+    diffThresh: tolDiff.value
+  });
+}
+
 function onTolChange() {
-  tol.areaRatio = tolAreaPct.value / 100.0;
-  tol.perimRatio = tolPerimPct.value / 100.0;
-  tol.circDiff = tolCircPct.value / 100.0;
-  run();
+  emitTolPatch();
+  scheduleRun();
 }
 function applyTolToBoard() {
-  onTolChange();
-  sendRemote(`CMD:TOL:${tol.areaRatio.toFixed(2)},${tol.perimRatio.toFixed(2)},${tol.circDiff.toFixed(2)},${tolDiff.value}`);
+  emitTolPatch();
+  run();
+  sendRemote(`CMD:TOL:${(tolAreaPct.value / 100).toFixed(2)},${(tolPerimPct.value / 100).toFixed(2)},${(tolCircPct.value / 100).toFixed(2)},${tolDiff.value}`);
+}
+
+function onKeyDown(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const tag = e.target?.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable) return;
+  const k = e.key.toLowerCase();
+  if (k === "k") {
+    e.preventDefault();
+    archiveCurrent();
+  } else if (k === "t") {
+    e.preventDefault();
+    calibrateTemplate();
+  } else if (k === "r") {
+    e.preventDefault();
+    resetRoi();
+  }
 }
 
 onMounted(() => {
   window.addEventListener("mouseup", onMouseUp);
+  window.addEventListener("keydown", onKeyDown);
   run(); run();
 });
 
 onUnmounted(() => {
   window.removeEventListener("mouseup", onMouseUp);
+  window.removeEventListener("keydown", onKeyDown);
+  if (runRafId !== null) cancelAnimationFrame(runRafId);
   if (webcamStream) webcamStream.getTracks().forEach((t) => t.stop());
 });
 </script>
@@ -495,15 +700,15 @@ onUnmounted(() => {
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  background: #f3f5f8;
+  background: #edf2f9;
 }
 
 .viewport-pane {
   display: flex;
   flex-direction: column;
-  padding: 10px 14px;
-  border-right: 1px solid #e2e5ea;
-  background: #f3f5f8;
+  padding: 8px 12px;
+  border-right: 1px solid #d5dfee;
+  background: #edf2f9;
   min-height: 0;
   overflow-y: auto;
 }
@@ -512,7 +717,7 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   gap: 8px;
   flex-wrap: wrap;
 }
@@ -520,44 +725,84 @@ onUnmounted(() => {
 .tb-left, .tb-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .pane-title {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #111827;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: 0.02em;
 }
 
 .tb-sep,
 .dock-sep {
   display: inline-block;
   width: 1px;
-  height: 16px;
-  background: #d0d5dd;
+  height: 14px;
+  background: #cbd7ea;
   margin: 0 2px;
 }
 
 .tele-badge {
   font-size: 12px;
-  color: #374151;
+  font-weight: 600;
+  color: #1e40af;
   background: #ffffff;
-  border: 1px solid #dfe3ea;
+  border: 1px solid #bfdbfe;
   padding: 2px 8px;
-  border-radius: 4px;
+  border-radius: 2px;
 }
 
 .canvas-stage {
   flex: 1;
   min-height: 290px;
-  background: #e9edf2;
-  border: 1px solid #d5dbe4;
-  border-radius: 4px 4px 0 0;
+  background: #0f172a;
+  background-image:
+    linear-gradient(rgba(59, 130, 246, 0.14) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(59, 130, 246, 0.14) 1px, transparent 1px);
+  background-size: 24px 24px;
+  border: 1px solid #cbd7ea;
+  border-radius: 2px 2px 0 0;
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 10px;
+  padding: 8px;
   overflow: hidden;
+}
+
+.canvas-stage.zoom-100 {
+  overflow: auto;
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+.canvas-wrap {
+  position: relative;
+  display: inline-block;
+  line-height: 0;
+}
+
+.crosshair-h,
+.crosshair-v {
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.crosshair-h {
+  left: 0;
+  right: 0;
+  height: 1px;
+  border-top: 1px dashed rgba(56, 189, 248, 0.65);
+}
+
+.crosshair-v {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  border-left: 1px dashed rgba(56, 189, 248, 0.65);
 }
 
 .canvas-stage canvas {
@@ -567,8 +812,15 @@ onUnmounted(() => {
   height: auto;
   aspect-ratio: 4 / 3;
   display: block;
-  border: 1px solid #cbd2dd;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  border: 1px solid #334155;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.25);
+}
+
+.canvas-stage.zoom-100 canvas {
+  max-width: none;
+  max-height: none;
+  width: 1280px;
+  height: 960px;
 }
 
 .canvas-stage canvas.drag-mode { cursor: crosshair; }
@@ -578,24 +830,25 @@ onUnmounted(() => {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 6px 12px;
+  padding: 6px 10px;
   background: #ffffff;
-  border: 1px solid #d5dbe4;
+  border: 1px solid #d5dfee;
   border-top: none;
-  border-radius: 0 0 4px 4px;
+  border-radius: 0 0 2px 2px;
   font-size: 12px;
-  color: #4b5563;
+  font-weight: 500;
+  color: #334155;
 }
 
 .bench-controls {
-  margin-top: 8px;
+  margin-top: 6px;
   background: #ffffff;
-  border: 1px solid #dfe3ea;
-  border-radius: 4px;
-  padding: 9px 12px;
+  border: 1px solid #d5dfee;
+  border-radius: 2px;
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .ctrl-band {
@@ -603,8 +856,8 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  padding-bottom: 8px;
-  border-bottom: 1px solid #eef1f5;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #eef2f8;
 }
 
 .ctrl-band:last-child {
@@ -614,18 +867,18 @@ onUnmounted(() => {
 
 .ctrl-band.between { justify-content: space-between; }
 .ctrl-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.ctrl-key { font-size: 12.5px; color: #4b5563; font-weight: 500; }
+.ctrl-key { font-size: 12.5px; color: #334155; font-weight: 600; }
 .readout-pill {
   display: inline-block;
   padding: 1px 6px;
-  background: #f3f5f8;
-  border: 1px solid #dfe3ea;
-  border-radius: 3px;
-  color: #111827;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 2px;
+  color: #1e40af;
 }
 .slider-group { display: flex; align-items: center; gap: 10px; }
 
-/* 右侧属性检查器 */
+/* 右侧仪器检查器 */
 .inspector-pane {
   background: #ffffff;
   display: flex;
@@ -635,8 +888,8 @@ onUnmounted(() => {
 }
 
 .insp-section {
-  padding: 11px 14px;
-  border-bottom: 1px solid #eef1f5;
+  padding: 9px 12px;
+  border-bottom: 1px solid #e6edf7;
 }
 
 .insp-header {
@@ -644,49 +897,119 @@ onUnmounted(() => {
   justify-content: space-between;
   align-items: center;
   font-size: 12.5px;
-  font-weight: 600;
-  color: #374151;
-  margin-bottom: 8px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 6px;
+  letter-spacing: 0.02em;
+}
+
+.insp-header.clickable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.insp-header.clickable:hover {
+  color: #1d4ed8;
 }
 
 .verdict-strip {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 9px 12px;
-  border: 1px solid #e2e5ea;
-  border-left-width: 4px;
-  border-radius: 4px;
+  padding: 8px 10px;
+  border: 1px solid #d5dfee;
+  border-left-width: 3px;
+  border-radius: 2px;
 }
 .verdict-strip.ok { background: #f0fdf4; border-color: #bbf7d0; border-left-color: #16a34a; }
 .verdict-strip.ng { background: #fef2f2; border-color: #fecaca; border-left-color: #dc2626; }
-.insp-sub { font-size: 12px; color: #6b7280; }
-.verdict-txt { font-size: 17px; font-weight: 700; color: #111827; }
-.code-chip { font-size: 12px; background: #ffffff; border: 1px solid #dfe3ea; color: #374151; padding: 3px 8px; border-radius: 4px; }
+.insp-sub { font-size: 11px; color: #64748b; }
+.verdict-txt { font-size: 16px; font-weight: 700; color: #0f172a; }
+.code-chip { font-size: 11.5px; background: #f4f7fc; border: 1px solid #cbd7ea; color: #1e40af; padding: 2px 7px; border-radius: 2px; }
 
-.prop-table { display: flex; flex-direction: column; gap: 6px; }
-.prop-row { padding: 4px 0; border-bottom: 1px solid #f1f5f9; }
-.prop-row:last-child { border-bottom: none; }
-.prop-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; margin-bottom: 4px; }
-.prop-name { color: #374151; font-weight: 500; }
-.prop-val { color: #111827; font-weight: 600; }
-.prop-bar-track { height: 4px; background: #eef1f5; border-radius: 2px; overflow: hidden; }
-.prop-bar-fill { height: 100%; }
-.prop-sub { font-size: 12px; color: #6b7280; margin-top: 3px; }
+/* 工业量测对照表 */
+.metro-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.metro-table th {
+  text-align: left;
+  font-weight: 600;
+  color: #475569;
+  font-size: 11.5px;
+  padding: 3px 4px 5px;
+  border-bottom: 1px solid #d5dfee;
+}
+.metro-table td {
+  padding: 5px 4px;
+  border-bottom: 1px solid #eef2f8;
+}
+.metro-table tr:last-child td { border-bottom: none; }
+.metro-table .num { text-align: right; }
+.metro-table .m-name { color: #1e293b; font-family: var(--font-ui); font-weight: 600; }
+.metro-table .m-val { color: #0f172a; font-weight: 700; }
+.metro-table .m-ref { color: #475569; }
+.metro-table .m-delta { font-weight: 700; }
 
-.defect-note { padding: 7px 10px; font-size: 12.5px; border-radius: 4px; }
+.hist-block {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px dashed #d5dfee;
+}
+.hist-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  margin-bottom: 4px;
+}
+.hist-canvas {
+  width: 100%;
+  height: 48px;
+  display: block;
+  border: 1px solid #d5dfee;
+  border-radius: 2px;
+}
+
+.defect-note { padding: 6px 8px; font-size: 12px; border-radius: 2px; }
 .defect-note.clean { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
 .defect-note.alert { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+.defect-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; max-height: 92px; overflow-y: auto; }
+.defect-item { display: flex; justify-content: space-between; align-items: center; padding: 4px 8px; font-size: 11.5px; background: #fff5f5; border: 1px solid #fecaca; color: #991b1b; border-radius: 2px; cursor: pointer; transition: all 0.12s; }
+.defect-item:hover, .defect-item.active { background: #fef3c7; border-color: #d97706; color: #92400e; }
+.defect-tag { font-weight: 700; color: #dc2626; }
+.defect-item.active .defect-tag { color: #b45309; }
 
-.mirror-box { background: #f8fafc; border: 1px solid #dfe3ea; border-radius: 4px; min-height: 92px; display: flex; align-items: center; justify-content: center; padding: 6px; text-align: center; margin-bottom: 8px; }
+.mirror-box { background: #f4f7fc; border: 1px solid #d5dfee; border-radius: 2px; min-height: 76px; display: flex; align-items: center; justify-content: center; padding: 6px; text-align: center; margin-bottom: 6px; }
 .mirror-box img { width: 100%; display: block; border-radius: 2px; }
-.remote-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ai-chip { font-size: 11px; padding: 1px 6px; border-radius: 2px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; font-weight: 600; }
+.remote-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 .tol-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
-.tol-lbl { font-size: 12px; color: #4b5563; }
-.muted { color: #6b7280; }
+.tol-lbl { font-size: 11.5px; color: #475569; }
+.muted { color: #64748b; }
 
 @media (max-width: 1080px) {
-  .split-bench { grid-template-columns: 1fr; }
-  .viewport-pane { border-right: none; border-bottom: 1px solid #e2e5ea; }
+  .split-bench {
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    height: 100%;
+  }
+  .viewport-pane {
+    flex: 0 0 auto;
+    overflow-y: visible;
+    border-right: none;
+    border-bottom: 1px solid #d5dfee;
+  }
+  .inspector-pane {
+    flex: 0 0 auto;
+    overflow-y: visible;
+  }
+  .canvas-stage {
+    min-height: 220px;
+  }
 }
 </style>

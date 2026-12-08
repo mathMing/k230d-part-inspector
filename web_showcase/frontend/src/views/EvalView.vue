@@ -2,13 +2,13 @@
   <div class="eval-view">
     <div class="view-toolbar">
       <div class="toolbar-left">
-        <span class="toolbar-title">F2-1 精度评测台 (20 样本基准 &amp; 本地批量评测)</span>
+        <span class="toolbar-title">精度评测台 · 20 样本基准 &amp; 批量验证</span>
         <span class="toolbar-sep">|</span>
         <span class="toolbar-meta">当前使用检测台同步模板与动态公差</span>
       </div>
       <div class="toolbar-actions">
         <button class="ind-btn primary" :disabled="running" @click="runBuiltin20">
-          {{ running ? "评测中..." : "运行 20 样本基准评测" }}
+          {{ running ? `评测中 (${progress.current}/${progress.total})...` : "运行 20 样本基准评测" }}
         </button>
         <button class="ind-btn" :disabled="running" @click="triggerFileInput">
           上传标注图片批量评测
@@ -22,6 +22,13 @@
           @change="handleBatchFiles"
         />
       </div>
+    </div>
+
+    <div v-if="running" class="eval-progress-track">
+      <div
+        class="eval-progress-fill"
+        :style="{ width: `${(progress.current / Math.max(1, progress.total)) * 100}%` }"
+      />
     </div>
 
     <div class="eval-split">
@@ -85,6 +92,7 @@
             :columns="columns"
             :data="rows"
             :pagination="{ pageSize: 12 }"
+            :scroll-x="720"
             :bordered="true"
             :single-line="false"
           />
@@ -95,7 +103,7 @@
 </template>
 
 <script setup>
-import { computed, h, ref } from "vue";
+import { computed, h, onBeforeUnmount, ref } from "vue";
 import { NDataTable, NTag, useMessage } from "naive-ui";
 import { WORK_W, WORK_H, createDefaultRoi, evaluateFrame } from "../utils/visionEngine";
 
@@ -108,12 +116,24 @@ const message = useMessage();
 const fileInputRef = ref(null);
 const running = ref(false);
 const rows = ref([]);
+const progress = ref({ current: 0, total: 0 });
+let cancelled = false;
+
+onBeforeUnmount(() => {
+  cancelled = true;
+});
 
 const BUILTIN_SUITE = [
-  ...Array.from({ length: 8 }, (_, i) => ({
+  ...Array.from({ length: 6 }, (_, i) => ({
     name: `OK_standard_${i + 1}`,
     preset: "ok",
-    lightBias: (i - 4) * 7,
+    lightBias: (i - 3) * 8,
+    truth: "OK",
+  })),
+  ...Array.from({ length: 2 }, (_, i) => ({
+    name: `OK_shifted_rotated_${i + 1}`,
+    preset: "shifted_ok",
+    lightBias: i === 0 ? -10 : 15,
     truth: "OK",
   })),
   ...Array.from({ length: 4 }, (_, i) => ({
@@ -212,42 +232,54 @@ function makeOffscreenCtx() {
   };
 }
 
-function runBuiltin20() {
+async function runBuiltin20() {
   running.value = true;
+  cancelled = false;
+  rows.value = [];
+  progress.value = { current: 0, total: BUILTIN_SUITE.length };
   const { srcCtx, outCtx } = makeOffscreenCtx();
   const roi = createDefaultRoi();
-  const out = [];
-  BUILTIN_SUITE.forEach((sample, idx) => {
-    const res = evaluateFrame({
-      srcCtx,
-      outCtx,
-      roi,
-      tol: props.tol,
-      preset: sample.preset,
-      lightBias: sample.lightBias,
-      useLightComp: true,
-      showEdges: false,
-      showSegs: false,
-      uploadedImage: null,
-      webcamActive: false,
-      videoEl: null,
-      templateState: props.templateState,
-      dragBox: null,
-      viewMode: "overlay",
-    });
-    out.push({
-      idx: idx + 1,
-      name: sample.name,
-      truth: sample.truth,
-      pred: res.status,
-      reason: res.reason,
-      area: res.area,
-      cycle_ms: res.cycle_ms.toFixed(1),
-    });
-  });
-  rows.value = out;
-  running.value = false;
-  message.success(`20 样本基准评测完成，准确率 ${summary.value.accuracy}%`);
+  try {
+    for (let idx = 0; idx < BUILTIN_SUITE.length; idx++) {
+      if (cancelled) break;
+      await new Promise((r) => setTimeout(r, 0));
+      if (cancelled) break;
+      const sample = BUILTIN_SUITE[idx];
+      const res = evaluateFrame({
+        srcCtx,
+        outCtx,
+        roi,
+        tol: props.tol,
+        preset: sample.preset,
+        lightBias: sample.lightBias,
+        useLightComp: true,
+        showEdges: false,
+        showSegs: false,
+        uploadedImage: null,
+        webcamActive: false,
+        videoEl: null,
+        templateState: props.templateState,
+        dragBox: null,
+        viewMode: "overlay",
+        usePoseAlign: true,
+      });
+      rows.value.push({
+        idx: idx + 1,
+        name: sample.name,
+        truth: sample.truth,
+        pred: res.status,
+        reason: res.reason,
+        area: res.area,
+        cycle_ms: res.cycle_ms.toFixed(1),
+      });
+      progress.value.current = idx + 1;
+    }
+    if (!cancelled) {
+      message.success(`20 样本基准评测完成，准确率 ${summary.value.accuracy}%`);
+    }
+  } finally {
+    running.value = false;
+  }
 }
 
 function triggerFileInput() {
@@ -279,48 +311,59 @@ async function handleBatchFiles(e) {
   const files = Array.from(e.target.files || []);
   if (!files.length) return;
   running.value = true;
+  cancelled = false;
+  rows.value = [];
+  progress.value = { current: 0, total: files.length };
   const { srcCtx, outCtx } = makeOffscreenCtx();
   const roi = createDefaultRoi();
-  const out = [];
 
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i];
-    try {
-      const img = await loadImage(file);
-      const res = evaluateFrame({
-        srcCtx,
-        outCtx,
-        roi,
-        tol: props.tol,
-        preset: "ok",
-        lightBias: 0,
-        useLightComp: true,
-        showEdges: false,
-        showSegs: false,
-        uploadedImage: img,
-        webcamActive: false,
-        videoEl: null,
-        templateState: props.templateState,
-        dragBox: null,
-        viewMode: "overlay",
-      });
-      out.push({
-        idx: i + 1,
-        name: file.name,
-        truth: parseTruthFromName(file.name),
-        pred: res.status,
-        reason: res.reason,
-        area: res.area,
-        cycle_ms: res.cycle_ms.toFixed(1),
-      });
-    } catch {
-      // 跳过无法解析的图像
+  try {
+    for (let i = 0; i < files.length; i++) {
+      if (cancelled) break;
+      await new Promise((r) => setTimeout(r, 0));
+      if (cancelled) break;
+      const file = files[i];
+      try {
+        const img = await loadImage(file);
+        const res = evaluateFrame({
+          srcCtx,
+          outCtx,
+          roi,
+          tol: props.tol,
+          preset: "ok",
+          lightBias: 0,
+          useLightComp: true,
+          showEdges: false,
+          showSegs: false,
+          uploadedImage: img,
+          webcamActive: false,
+          videoEl: null,
+          templateState: props.templateState,
+          dragBox: null,
+          viewMode: "overlay",
+          usePoseAlign: true,
+        });
+        rows.value.push({
+          idx: rows.value.length + 1,
+          name: file.name,
+          truth: parseTruthFromName(file.name),
+          pred: res.status,
+          reason: res.reason,
+          area: res.area,
+          cycle_ms: res.cycle_ms.toFixed(1),
+        });
+      } catch {
+        // 跳过无法解析的图像
+      }
+      progress.value.current = i + 1;
     }
+    if (!cancelled) {
+      message.success(`已评测 ${rows.value.length} 张本地样本，准确率 ${summary.value.accuracy}%`);
+    }
+  } finally {
+    running.value = false;
+    e.target.value = "";
   }
-  rows.value = out;
-  running.value = false;
-  e.target.value = "";
-  message.success(`已评测 ${out.length} 张本地样本，准确率 ${summary.value.accuracy}%`);
 }
 </script>
 
@@ -329,7 +372,7 @@ async function handleBatchFiles(e) {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: #f3f5f8;
+  background: #edf2f9;
   overflow: hidden;
 }
 
@@ -337,55 +380,91 @@ async function handleBatchFiles(e) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 16px;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 9px 14px;
   background: #ffffff;
-  border-bottom: 1px solid #e2e5ea;
+  border-bottom: 1px solid #d5dfee;
   flex-shrink: 0;
 }
 
 .toolbar-left {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
+  min-width: 0;
 }
 
 .toolbar-title {
   font-size: 13px;
   font-weight: 600;
-  color: #111827;
+  color: #0f172a;
 }
 
 .toolbar-sep {
-  color: #e2e5ea;
+  color: #d5dfee;
 }
 
 .toolbar-meta {
   font-size: 12px;
-  color: #6b7280;
+  color: #64748b;
 }
 
 .toolbar-actions {
   display: flex;
   gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .ind-btn {
-  height: 30px;
-  padding: 0 14px;
-  border: 1px solid #d0d5dd;
-  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid #cbd7ea;
+  border-radius: 2px;
   background: #ffffff;
-  color: #1f2937;
-  font-size: 12.5px;
+  color: #1e293b;
+  font-size: 12px;
   font-weight: 500;
-  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.02);
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
+}
+
+.ind-btn:hover:not(:disabled) {
+  border-color: #1d4ed8;
+  color: #1d4ed8;
 }
 
 .ind-btn.primary {
   background: #1d4ed8;
   border-color: #1d4ed8;
   color: #ffffff;
+  font-weight: 600;
+}
+
+.ind-btn.primary:hover:not(:disabled) {
+  background: #1e40af;
+  border-color: #1e40af;
+  color: #ffffff;
+}
+
+.eval-progress-track {
+  width: 100%;
+  height: 3px;
+  background: #e2e8f0;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.eval-progress-fill {
+  height: 100%;
+  background: #1d4ed8;
+  transition: width 0.12s ease-out;
 }
 
 .eval-split {
@@ -397,7 +476,7 @@ async function handleBatchFiles(e) {
 
 .eval-summary {
   background: #ffffff;
-  border-right: 1px solid #e2e5ea;
+  border-right: 1px solid #d5dfee;
   display: flex;
   flex-direction: column;
 }
@@ -406,32 +485,32 @@ async function handleBatchFiles(e) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 14px;
-  background: #f8fafc;
-  border-bottom: 1px solid #e2e5ea;
+  padding: 7px 14px;
+  background: #f4f7fc;
+  border-bottom: 1px solid #d5dfee;
 }
 
 .subhead {
-  border-top: 1px solid #e2e5ea;
+  border-top: 1px solid #d5dfee;
 }
 
 .pane-title {
   font-size: 12px;
   font-weight: 600;
-  color: #374151;
+  color: #1e293b;
 }
 
 .pane-meta {
   font-family: var(--font-num);
-  font-size: 12px;
-  color: #6b7280;
+  font-size: 11.5px;
+  color: #64748b;
 }
 
 .kpi-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 1px;
-  background: #e2e5ea;
+  background: #d5dfee;
 }
 
 .kpi-box {
@@ -441,7 +520,7 @@ async function handleBatchFiles(e) {
 
 .kpi-name {
   font-size: 12px;
-  color: #6b7280;
+  color: #64748b;
   margin-bottom: 4px;
 }
 
@@ -449,7 +528,7 @@ async function handleBatchFiles(e) {
   font-family: var(--font-num);
   font-size: 18px;
   font-weight: 700;
-  color: #111827;
+  color: #0f172a;
 }
 
 .kpi-num.accent {
@@ -464,15 +543,15 @@ async function handleBatchFiles(e) {
 }
 
 .matrix-cell {
-  padding: 12px;
-  border: 1px solid #e2e5ea;
+  padding: 10px 12px;
+  border: 1px solid #d5dfee;
   border-radius: 2px;
-  background: #f3f5f8;
+  background: #f4f7fc;
 }
 
 .matrix-cell.tp,
 .matrix-cell.tn {
-  border-left: 3px solid #2ea043;
+  border-left: 3px solid #16a34a;
 }
 
 .matrix-cell.fn,
@@ -481,15 +560,15 @@ async function handleBatchFiles(e) {
 }
 
 .m-label {
-  font-size: 12px;
-  color: #6b7280;
+  font-size: 11.5px;
+  color: #64748b;
 }
 
 .m-val {
   font-family: var(--font-num);
   font-size: 20px;
   font-weight: 700;
-  color: #111827;
+  color: #0f172a;
   margin-top: 4px;
 }
 
@@ -501,6 +580,24 @@ async function handleBatchFiles(e) {
 }
 
 .table-wrap {
-  padding: 12px 16px;
+  padding: 12px 14px;
+  overflow-x: auto;
+}
+
+@media (max-width: 1080px) {
+  .eval-view {
+    overflow-y: auto;
+  }
+  .eval-split {
+    grid-template-columns: 1fr;
+    flex: 0 0 auto;
+  }
+  .eval-summary {
+    border-right: none;
+    border-bottom: 1px solid #d5dfee;
+  }
+  .eval-table-pane {
+    overflow-y: visible;
+  }
 }
 </style>

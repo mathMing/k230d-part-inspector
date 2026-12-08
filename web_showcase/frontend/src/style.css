@@ -1,17 +1,22 @@
 :root {
   --font-ui: "Microsoft YaHei UI", "PingFang SC", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-num: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-num: "Cascadia Mono", "Consolas", "Segoe UI", monospace;
   --font-mono: "Cascadia Mono", "Consolas", monospace;
 
-  --bg-app: #f3f5f8;
+  --bg-app: #edf2f9;
   --bg-surface: #ffffff;
-  --bg-subtle: #f8fafc;
-  --border-color: #e2e5ea;
-  --border-strong: #cfd5df;
-  --text-primary: #111827;
-  --text-secondary: #4b5563;
-  --text-muted: #6b7280;
+  --bg-elevated: #f4f7fc;
+  --bg-stage: #0f172a;
+  --border-color: #d5dfee;
+  --border-strong: #b8c7de;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
   --accent: #1d4ed8;
+  --accent-strong: #1e40af;
+  --ok-color: #16a34a;
+  --ng-color: #dc2626;
+  --warn-color: #d97706;
 }
 
 body {
@@ -21,33 +26,33 @@ body {
   font-family: var(--font-ui);
   font-size: 13.5px;
   line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
 
 .mono {
   font-family: var(--font-num);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
 code,
 pre {
   font-family: var(--font-mono);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
-/* 简洁浅色滚动条 */
+/* 蓝白浅色滚动条 */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #f1f3f6;
+  background: #e6edf7;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd2dd;
-  border-radius: 4px;
+  background: #b8c7de;
+  border-radius: 2px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #9aa3b2;
+  background: #94a8c7;
 }

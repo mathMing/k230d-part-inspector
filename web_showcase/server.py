@@ -28,11 +28,14 @@ QC_DATA_DIR = os.path.join(BASE_DIR, "qc_data")
 IMAGES_DIR = os.path.join(QC_DATA_DIR, "images")
 CSV_PATH = os.path.join(QC_DATA_DIR, "qc_log.csv")
 BOARD_CODE_PATH = os.path.join(PROJECT_ROOT, "case2_part_inspector.py")
+MODEL_REPORT_PATH = os.path.join(PROJECT_ROOT, "k230d_ai", "out", "eval_report.json")
+KMODEL_PATH = os.path.join(PROJECT_ROOT, "k230d_ai", "out", "part_cls.kmodel")
 
 CSV_HEADERS = [
     "seq_id", "part_code", "timestamp", "status", "reason",
     "area", "perim", "circularity", "aspect", "seg_cnt",
-    "defects", "cycle_ms", "image_file", "source"
+    "defects", "cycle_ms", "image_file", "source",
+    "pose_dx", "pose_dy", "pose_deg", "ai_label", "ai_conf"
 ]
 
 ARCHIVE_LOCK = threading.Lock()
@@ -187,7 +190,7 @@ def seed_initial_demo_data():
             svg_content = _make_svg_snapshot(code, st, rsn, dbox, segs)
             with open(os.path.join(IMAGES_DIR, img_name), "w", encoding="utf-8") as imgf:
                 imgf.write(svg_content)
-            writer.writerow([sid, code, ts, st, rsn, area, perim, circ, asp, segs, defs, cyc, img_name, "demo"])
+            writer.writerow([sid, code, ts, st, rsn, area, perim, circ, asp, segs, defs, cyc, img_name, "demo", 0, 0, 0.0, "GEO_ONLY", 0.0])
 
 
 def read_records():
@@ -198,8 +201,11 @@ def read_records():
             reader = csv.DictReader(f)
             for row in reader:
                 try:
+                    sid = int(row.get("seq_id", 0))
+                    img_file = row.get("image_file", "")
                     records.append({
-                        "seq_id": int(row.get("seq_id", 0)),
+                        "id": sid,
+                        "seq_id": sid,
                         "part_code": row.get("part_code", ""),
                         "timestamp": row.get("timestamp", ""),
                         "status": row.get("status", "OK"),
@@ -211,8 +217,14 @@ def read_records():
                         "seg_cnt": int(float(row.get("seg_cnt", 0))),
                         "defects": int(float(row.get("defects", 0))),
                         "cycle_ms": float(row.get("cycle_ms", 0)),
-                        "image_file": row.get("image_file", ""),
+                        "image_file": img_file,
+                        "image_url": f"/qc_images/{img_file}" if img_file else "",
                         "source": row.get("source", "demo"),
+                        "pose_dx": int(float(row.get("pose_dx") or 0)),
+                        "pose_dy": int(float(row.get("pose_dy") or 0)),
+                        "pose_deg": float(row.get("pose_deg") or 0.0),
+                        "ai_label": row.get("ai_label") or "GEO_ONLY",
+                        "ai_conf": float(row.get("ai_conf") or 0.0),
                     })
                 except ValueError:
                     continue
@@ -250,6 +262,7 @@ def append_archive_record(payload):
                 imgf.write(base64.b64decode(b64_data))
 
         row_dict = {
+            "id": next_id,
             "seq_id": next_id,
             "part_code": part_code,
             "timestamp": ts,
@@ -263,7 +276,13 @@ def append_archive_record(payload):
             "defects": int(payload.get("defects", 0)),
             "cycle_ms": round(float(payload.get("cycle_ms", 0.0)), 1),
             "image_file": img_name,
+            "image_url": f"/qc_images/{img_name}" if img_name else "",
             "source": str(payload.get("source", "sim")),
+            "pose_dx": int(float(payload.get("pose_dx", 0) or 0)),
+            "pose_dy": int(float(payload.get("pose_dy", 0) or 0)),
+            "pose_deg": round(float(payload.get("pose_deg", 0.0) or 0.0), 1),
+            "ai_label": str(payload.get("ai_label", "GEO_ONLY") or "GEO_ONLY")[:24],
+            "ai_conf": round(float(payload.get("ai_conf", 0.0) or 0.0), 3),
         }
 
         with open(CSV_PATH, "a", newline="", encoding="utf-8") as f:
@@ -457,7 +476,7 @@ class BoardStreamReceiver:
     def send_cmd(self, cmd):
         with self.lock:
             if not self.running or self.ser is None:
-                return {"ok": False, "message": "请先点击右上角「连接 K230D 实时回传本机」"}
+                return {"ok": False, "message": "请先点击顶栏「连接」按钮联机开发板"}
             try:
                 self.ser.write((cmd.strip() + "\r\n").encode("utf-8"))
                 return {"ok": True, "message": f"已下发指令 {cmd}"}
@@ -578,6 +597,11 @@ class BoardStreamReceiver:
                 "cycle_ms": meta.get("cycle_ms", 0),
                 "image_data_url": data_url,
                 "source": "k230d",
+                "pose_dx": meta.get("pose_dx", 0),
+                "pose_dy": meta.get("pose_dy", 0),
+                "pose_deg": meta.get("pose_deg", 0.0),
+                "ai_label": meta.get("ai_label", "GEO_ONLY"),
+                "ai_conf": meta.get("ai_conf", 0.0),
             })
             with self.lock:
                 self.rx_count += 1
@@ -708,6 +732,18 @@ class ShowcaseHandler(SimpleHTTPRequestHandler):
         if parsed == "/api/stream-status":
             return self._send_json(STREAM_RECEIVER.get_status())
 
+        if parsed == "/api/ports":
+            ports = []
+            try:
+                from serial.tools import list_ports
+                for p in sorted(list_ports.comports(), key=lambda x: x.device):
+                    ports.append({"device": p.device, "description": p.description or p.device})
+            except Exception:
+                ports = []
+            if not ports:
+                ports = [{"device": "COM9", "description": "默认串口 (COM9)"}]
+            return self._send_json({"ok": True, "ports": ports})
+
         if parsed == "/api/preview":
             return self._send_json(STREAM_RECEIVER.get_preview())
 
@@ -717,6 +753,25 @@ class ShowcaseHandler(SimpleHTTPRequestHandler):
                 with open(BOARD_CODE_PATH, "r", encoding="utf-8") as f:
                     code = f.read()
             return self._send_json({"ok": True, "path": BOARD_CODE_PATH, "code": code})
+
+        if parsed == "/api/model-info":
+            report = None
+            if os.path.exists(MODEL_REPORT_PATH):
+                try:
+                    with open(MODEL_REPORT_PATH, "r", encoding="utf-8") as f:
+                        report = json.load(f)
+                except Exception:
+                    report = None
+            kmodel_exists = os.path.exists(KMODEL_PATH)
+            kmodel_size_kb = round(os.path.getsize(KMODEL_PATH) / 1024.0, 2) if kmodel_exists else 0.0
+            return self._send_json({
+                "ok": True,
+                "available": bool(report),
+                "kmodel_exists": kmodel_exists,
+                "kmodel_size_kb": kmodel_size_kb,
+                "kmodel_path": KMODEL_PATH,
+                "report": report,
+            })
 
         if parsed == "/api/export-csv":
             ensure_storage()
@@ -818,15 +873,32 @@ class ShowcaseHandler(SimpleHTTPRequestHandler):
 
 
 def _ws_stream_broadcaster():
-    """串口在线时，主动通过 WebSocket 推送实时预览帧与状态。"""
+    """串口在线时，主动通过 WebSocket 推送实时预览帧与台账状态。"""
     last_rx = -1
+    last_preview_ts = 0.0
     while True:
-        time.sleep(0.5)
+        time.sleep(0.15)
         st = STREAM_RECEIVER.get_status()
+        if not st.get("running"):
+            last_rx = -1
+            last_preview_ts = 0.0
+            continue
         rx = st.get("rx_count", 0)
-        if st.get("running") and rx != last_rx:
+        pv = STREAM_RECEIVER.get_preview()
+        pv_ts = float(pv.get("ts", 0) or 0)
+        if rx != last_rx:
             last_rx = rx
+            last_preview_ts = pv_ts
             broadcast_ws_state("stream-frame")
+        elif pv_ts > 0 and pv_ts != last_preview_ts:
+            last_preview_ts = pv_ts
+            WS_HUB.broadcast({
+                "type": "snapshot",
+                "event": "preview",
+                "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "stream_status": st,
+                "preview": pv,
+            })
 
 
 def main():
