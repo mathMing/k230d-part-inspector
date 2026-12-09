@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DNK230D 零件几何特征综合质检仪 — 1080p 答辩演示中心</title>
+  <style>
+    :root {
+      --bg: #f4f7fc;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --border-soft: #e2e8f0;
+      --blue: #1d4ed8;
+      --blue-dark: #1e3a8a;
+      --blue-soft: #eff6ff;
+      --slate: #0f172a;
+      --muted: #475569;
+      --green: #16a34a;
+      --green-soft: #dcfce7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Microsoft YaHei", "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--slate);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .pill {
+      background: var(--blue-soft);
+      color: var(--blue);
+      border: 1px solid #bfdbfe;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .brand h1 {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--slate);
+    }
+    .brand p {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--slate);
+      transition: all 0.15s ease;
+    }
+    .btn:hover { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
+    .btn-primary {
+      background: var(--blue);
+      color: #ffffff;
+      border-color: var(--blue);
+    }
+    .btn-primary:hover { background: var(--blue-dark); border-color: var(--blue-dark); color: #ffffff; }
+    .hint-f11 {
+      background: var(--green-soft);
+      color: var(--green);
+      border: 1px solid #bbf7d0;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 8px;
+    }
+    main {
+      flex: 1;
+      max-width: 1480px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 16px 24px 24px;
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .video-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
+    }
+    .video-wrap {
+      position: relative;
+      background: #0f172a;
+      border-radius: 10px;
+      overflow: hidden;
+      aspect-ratio: 16 / 9;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
+    }
+    .video-meta {
+      margin-top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .sidebar {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
+    }
+    .sidebar h2 {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .sidebar .sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+    .chapters {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ch-btn {
+      width: 100%;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-soft);
+      background: #f8fafc;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .ch-btn:hover {
+      border-color: var(--blue);
+      background: var(--blue-soft);
+    }
+    .ch-btn.active {
+      border-color: var(--blue);
+      background: var(--blue-soft);
+      box-shadow: inset 3px 0 0 var(--blue);
+    }
+    .ch-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--blue);
+    }
+    .ch-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--slate);
+    }
+    .ch-desc {
+      font-size: 11px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="pill">DNK230D · 1080p 演示中心</span>
+      <div>
+        <h1>零件几何特征综合质检仪 — 端侧与 Web 全链路演示</h1>
+        <p>K230D CanMV (ST7701 640×480) + TriTask INT8 + onnxruntime-web WASM + Three.js</p>
+      </div>
+    </div>
+    <div class="actions">
+      <span class="hint-f11">按 <b>F11</b> 开启 Edge 全屏汇报</span>
+      <button class="btn" id="btnFullscreen" type="button">全屏播放视频</button>
+      <a class="btn" href="./k230d_defense_slides.pdf" target="_blank" rel="noopener">打开答辩幻灯片 (PDF)</a>
+      <a class="btn btn-primary" href="/">进入 Live 3D 工作台</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="video-card">
+      <div class="video-wrap" id="videoWrap">
+        <video id="demoVideo" controls autoplay muted loop playsinline src="./k230d_defense_demo.mp4"></video>
+      </div>
+      <div class="video-meta">
+        <div>当前章节：<strong id="curChapterLabel">Ch.1 · DNK230D 上电启动与 KEY0 模板标定</strong></div>
+        <div>分辨率：<strong>1920×1080 @ 30fps · 48s</strong> · 实测验收：<strong>26/26 PASS</strong></div>
+      </div>
+    </section>
+
+    <aside class="sidebar">
+      <h2>8 章节快速跳转 (Ch.1 - Ch.8)</h2>
+      <p class="sub">点击任一章节立即定位对应仿真时间点</p>
+      <div class="chapters" id="chapterList"></div>
+    </aside>
+  </main>
+
+  <script>
+    const CHAPTERS = [
+      { id: "Ch.1", start: 0,  time: "00:00", title: "DNK230D 启动与 KEY0 标定", desc: "2×2池化 MEM 3.90MB · Canny + 4绿边 · 0.0px" },
+      { id: "Ch.2", start: 6,  time: "00:06", title: "F2-2 极端光照扫频 (-65~+65)", desc: "双峰动态阈值锁定面积漂移 < 0.04% · PASS" },
+      { id: "Ch.3", start: 12, time: "00:12", title: "位姿无关主轴配准", desc: "Δ(+38,-26) +14.0° 对齐 + 0.85× 门控防误报" },
+      { id: "Ch.4", start: 18, time: "00:18", title: "缺角定位 & 直线度 11.0px 剔除", desc: "DEFECT_LOC / STRAIGHT_NG + GPIO42 80ms 脉冲" },
+      { id: "Ch.5", start: 24, time: "00:24", title: "K230 KPU TriTask INT8 复检", desc: "776.13KB · AI_SCRATCH 99.6% · 784B UART 侧车" },
+      { id: "Ch.6", start: 30, time: "00:30", title: "HybridSafeArchive 双模容错", desc: "20张环形淘汰 · seq_counter 续号 · EIO 熔断" },
+      { id: "Ch.7", start: 36, time: "00:36", title: "Web ONNX WASM 与 3D 地形", desc: "44.3ms 推理 · 峰值 1.000 (90.9%) · 流形超球" },
+      { id: "Ch.8", start: 42, time: "00:42", title: "26/26 全栈验收 & DIV=2 3×加速", desc: "62.2ms / 51.5ms @ 100% · Uni16 96.05%" }
+    ];
+
+    const video = document.getElementById("demoVideo");
+    const chapterList = document.getElementById("chapterList");
+    const curLabel = document.getElementById("curChapterLabel");
+
+    const buttons = CHAPTERS.map((ch, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ch-btn" + (idx === 0 ? " active" : "");
+      btn.innerHTML = `
+        <div class="ch-top"><span>${ch.id}</span><span>${ch.time}</span></div>
+        <div class="ch-title">${ch.title}</div>
+        <div class="ch-desc">${ch.desc}</div>
+      `;
+      btn.addEventListener("click", () => {
+        video.currentTime = ch.start + 0.05;
+        video.play().catch(() => {});
+      });
+      chapterList.appendChild(btn);
+      return btn;
+    });
+
+    video.addEventListener("timeupdate", () => {
+      const t = video.currentTime;
+      let activeIdx = 0;
+      for (let i = CHAPTERS.length - 1; i >= 0; i--) {
+        if (t >= CHAPTERS[i].start) {
+          activeIdx = i;
+          break;
+        }
+      }
+      buttons.forEach((b, i) => b.classList.toggle("active", i === activeIdx));
+      const c = CHAPTERS[activeIdx];
+      curLabel.textContent = `${c.id} · ${c.title}`;
+    });
+
+    document.getElementById("btnFullscreen").addEventListener("click", () => {
+      const el = document.getElementById("videoWrap");
+      if (el.requestFullscreen) el.requestFullscreen();
+      else if (video.requestFullscreen) video.requestFullscreen();
+    });
+  </script>
+</body>
+</html>

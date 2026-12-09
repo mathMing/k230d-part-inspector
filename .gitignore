@@ -53,3 +53,17 @@ docs/test_report/*.toc
 docs/test_report/*.fls
 docs/test_report/*.fdb_latexmk
 docs/test_report/*.synctex.gz
+docs/defense/*.aux
+docs/defense/*.log
+docs/defense/*.nav
+docs/defense/*.out
+docs/defense/*.snm
+docs/defense/*.toc
+docs/defense/*.vrb
+docs/defense/*.fls
+docs/defense/*.fdb_latexmk
+docs/defense/*.synctex.gz
+
+# Duplicate defense video/slides served under dist/demo/ (canonical tracked files live in docs/defense/)
+web_showcase/dist/demo/*.mp4
+web_showcase/dist/demo/*.pdf

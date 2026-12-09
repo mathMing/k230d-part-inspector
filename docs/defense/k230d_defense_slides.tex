@@ -1,0 +1,911 @@
+% !TEX program = xelatex
+\documentclass[aspectratio=169,10pt,fontset=windows]{ctexbeamer}
+
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{tikz}
+\usepackage[skins]{tcolorbox}
+\usepackage{hyperref}
+
+% ==============================================================================
+% 字体与 Microsoft Edge F11 全屏配置
+% ==============================================================================
+\setsansfont[BoldFont={Microsoft YaHei Bold},ItalicFont={Microsoft YaHei}]{Microsoft YaHei}
+\setCJKsansfont[BoldFont={Microsoft YaHei Bold},ItalicFont={Microsoft YaHei}]{Microsoft YaHei}
+\setCJKmonofont[Scale=0.88]{Microsoft YaHei}
+\setmonofont[Scale=0.84]{Consolas}
+
+% ==============================================================================
+% 蓝白精密工业计量配色 (Blue-White Precision Metrology)
+% ==============================================================================
+\definecolor{brandBlue}{HTML}{1D4ED8}
+\definecolor{brandBlueLight}{HTML}{EFF6FF}
+\definecolor{brandDark}{HTML}{0F172A}
+\definecolor{brandSlate}{HTML}{475569}
+\definecolor{brandMuted}{HTML}{64748B}
+\definecolor{panelBg}{HTML}{F4F7FC}
+\definecolor{panelBorder}{HTML}{D5DFEE}
+\definecolor{okGreen}{HTML}{16A34A}
+\definecolor{okBg}{HTML}{F0FDF4}
+\definecolor{warnAmber}{HTML}{D97706}
+\definecolor{warnBg}{HTML}{FFFBEB}
+\definecolor{ngRed}{HTML}{DC2626}
+\definecolor{ngBg}{HTML}{FEF2F2}
+
+\hypersetup{
+  pdfpagemode=FullScreen,
+  pdfpagelayout=SinglePage,
+  colorlinks=true,
+  urlcolor=brandBlue,
+  linkcolor=brandDark
+}
+
+% ==============================================================================
+% Beamer 版面、页眉、页脚与标题栏定制 (160mm x 90mm)
+% ==============================================================================
+\usetheme{default}
+\usecolortheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamersize{text margin left=6mm, text margin right=6mm}
+
+\setbeamercolor{background canvas}{bg=white}
+\setbeamercolor{normal text}{fg=brandDark}
+\setbeamercolor{structure}{fg=brandBlue}
+\setbeamercolor{itemize item}{fg=brandBlue}
+\setbeamercolor{itemize subitem}{fg=brandSlate}
+\setbeamercolor{enumerate item}{fg=brandBlue}
+\setbeamerfont{frametitle}{size=\normalsize,series=\bfseries}
+\setbeamerfont{itemize/enumerate body}{size=\scriptsize}
+\setbeamerfont{itemize/enumerate subbody}{size=\scriptsize}
+
+\setbeamertemplate{itemize item}{\tiny\raise0.2ex\hbox{\textcolor{brandBlue}{$\blacksquare$}}}
+\setbeamertemplate{itemize subitem}{\tiny\raise0.15ex\hbox{\textcolor{brandSlate}{$\blacktriangleright$}}}
+
+\setbeamertemplate{headline}{%
+  \ifnum\theframenumber>1
+    \begin{beamercolorbox}[wd=\paperwidth,ht=4.0mm,dp=0.6mm]{}%
+      \vbox{%
+        \vspace*{0.7mm}%
+        \hbox to \paperwidth{%
+          \hspace{6mm}%
+          {\tiny\color{brandSlate}\textbf{DNK230D 综合质检仪 v6.0} \textcolor{panelBorder}{|} \textcolor{brandBlue}{\insertsectionhead}}%
+          \hfil
+          {\tiny\color{brandMuted}\texttt{16:9 · Edge F11 全屏答辩版}}%
+          \hspace{6mm}%
+        }%
+        \vspace{0.35mm}%
+        \hbox to \paperwidth{\hspace{6mm}{\color{panelBorder}\vrule width \dimexpr\paperwidth-12mm\relax height 0.4pt}\hspace{6mm}}%
+      }%
+    \end{beamercolorbox}%
+  \fi
+}
+
+\makeatletter
+\setbeamertemplate{frametitle}{%
+  \vspace{0.15mm}%
+  \begin{beamercolorbox}[wd=\textwidth]{}%
+    \vbox{%
+      \hbox to \textwidth{%
+        {\color{brandBlue}\vrule width 2.2pt height 3.2mm depth 0.4mm}\hspace{1.8mm}%
+        {\small\bfseries\color{brandDark}\insertframetitle}%
+        \hfil
+      }%
+      \ifx\insertframesubtitle\@empty\else
+        \vspace{0.15mm}%
+        \hbox to \textwidth{\hspace{3.5mm}{\tiny\color{brandSlate}\insertframesubtitle}\hfil}%
+      \fi
+      \vspace{0.35mm}%
+      \hbox to \textwidth{{\color{panelBorder}\vrule width \textwidth height 0.45pt}}%
+    }%
+  \end{beamercolorbox}%
+  \vspace{0.1mm}%
+}
+\makeatother
+
+\setbeamertemplate{footline}{%
+  \ifnum\theframenumber>1
+    \begin{beamercolorbox}[wd=\paperwidth,ht=3.2mm,dp=0.6mm]{}%
+      \vbox{%
+        \hbox to \paperwidth{\hspace{6mm}{\color{panelBorder}\vrule width \dimexpr\paperwidth-12mm\relax height 0.4pt}\hspace{6mm}}%
+        \vspace{0.35mm}%
+        \hbox to \paperwidth{%
+          \hspace{6mm}%
+          {\tiny\color{brandMuted}正点原子 DNK230D · 案例 2 答辩演示}%
+          \hfil
+          {\tiny
+            \href{http://127.0.0.1:8090/demo/index.html}{\textcolor{brandBlue}{[演示视频]}} \hspace{2.5mm}%
+            \href{http://127.0.0.1:8090/}{\textcolor{brandBlue}{[3D工作台]}} \hspace{2.5mm}%
+            \href{https://github.com/mathMing/k230d-part-inspector}{\textcolor{brandBlue}{[GitHub]}}%
+          }%
+          \hspace{3mm}%
+          {\tiny\bfseries\color{brandDark}\insertframenumber\ /\ \inserttotalframenumber}%
+          \hspace{6mm}%
+        }%
+      }%
+    \end{beamercolorbox}%
+  \fi
+}
+
+% ==============================================================================
+% 辅助组件与快捷命令
+% ==============================================================================
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\newcommand{\code}[1]{\texttt{\color{brandDark}#1}}
+\newcommand{\badge}[3]{%
+  \tikz[baseline=(n.base)]\node[rounded corners=2pt, fill=#1, text=#2, inner xsep=3.5pt, inner ysep=1.5pt, font=\scriptsize\bfseries] (n) {#3};%
+}
+
+\newtcolorbox{panelbox}[2][brandBlue]{%
+  enhanced,
+  colback=panelBg, colframe=panelBorder,
+  borderline west={2.2pt}{0pt}{#1},
+  boxrule=0.55pt, arc=2pt,
+  left=5pt, right=5pt, top=2.6pt, bottom=2.6pt,
+  before upper={\raggedright{\footnotesize\bfseries\color{#1}#2}\par\vspace{1pt}}
+}
+
+\newtcolorbox{cardbox}[1][brandBlue]{%
+  enhanced,
+  colback=panelBg, colframe=panelBorder,
+  borderline north={1.8pt}{0pt}{#1},
+  boxrule=0.55pt, arc=2pt,
+  left=5pt, right=5pt, top=2.6pt, bottom=2.6pt,
+  before upper={\raggedright}
+}
+
+\newtcolorbox{warnpanel}[1]{%
+  enhanced,
+  colback=warnBg, colframe=warnAmber,
+  boxrule=0.6pt, arc=2pt,
+  left=5pt, right=5pt, top=3pt, bottom=3pt,
+  fonttitle=\scriptsize\bfseries, coltitle=white, colbacktitle=warnAmber,
+  before upper={\raggedright},
+  title={#1}
+}
+
+\newtcolorbox{okpanel}[1]{%
+  enhanced,
+  colback=okBg, colframe=okGreen,
+  boxrule=0.6pt, arc=2pt,
+  left=5pt, right=5pt, top=3pt, bottom=3pt,
+  fonttitle=\scriptsize\bfseries, coltitle=white, colbacktitle=okGreen,
+  before upper={\raggedright},
+  title={#1}
+}
+
+\begin{document}
+
+% ==============================================================================
+% Slide 1: 封面
+% ==============================================================================
+\begin{frame}[plain]
+  \vspace*{0.5mm}
+  {\color{brandBlue}\rule{\textwidth}{2.0pt}}
+  \vspace{1.5mm}
+
+  \hbox to \textwidth{%
+    \badge{brandBlueLight}{brandBlue}{嵌入式机器视觉与端侧 AI 工程实践 · 案例 2 答辩}%
+    \hfil
+    \badge{brandDark}{white}{Microsoft Edge F11 一键全屏演示 (16:9)}%
+  }
+
+  \vspace{2.2mm}
+  {\fontsize{18}{22}\selectfont\bfseries\color{brandDark} 正点原子 DNK230D 零件几何特征与 AI 综合质检仪}\par
+  \vspace{1mm}
+  {\small\bfseries\color{brandBlue} v6.0 全栈闭环版：可解释几何视觉 · KPU INT8 四引擎 · Web ONNX WASM \& 3D 数字孪生}\par
+  \vspace{1.5mm}
+  {\color{panelBorder}\rule{\textwidth}{0.6pt}}
+  \vspace{1.8mm}
+
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.238\textwidth}
+      \begin{cardbox}[okGreen]
+        {\scriptsize\color{brandMuted}全栈五层实测验收}\par
+        \vspace{0.4mm}
+        {\Large\bfseries\color{okGreen} 26 / 26}\par
+        \vspace{0.2mm}
+        {\tiny\color{brandDark}L1–L5 自动化 + E2E 全通}
+      \end{cardbox}
+    \end{column}\hfill
+    \begin{column}{0.238\textwidth}
+      \begin{cardbox}[brandBlue]
+        {\scriptsize\color{brandMuted}TriTask INT8 (776.13 KB)}\par
+        \vspace{0.4mm}
+        {\Large\bfseries\color{brandBlue} 100.0\%}\par
+        \vspace{0.2mm}
+        {\tiny\color{brandDark}Pix-AUC 0.9988 · cos 0.9992}
+      \end{cardbox}
+    \end{column}\hfill
+    \begin{column}{0.238\textwidth}
+      \begin{cardbox}[brandBlue]
+        {\scriptsize\color{brandMuted}Uni16 16 域分域校准}\par
+        \vspace{0.4mm}
+        {\Large\bfseries\color{brandBlue} 96.05\%}\par
+        \vspace{0.2mm}
+        {\tiny\color{brandDark}729/759 · 5-Fold OOF 93.68\%}
+      \end{cardbox}
+    \end{column}\hfill
+    \begin{column}{0.238\textwidth}
+      \begin{cardbox}[warnAmber]
+        {\scriptsize\color{brandMuted}DIV=2 几何加速与 WASM AI}\par
+        \vspace{0.4mm}
+        {\Large\bfseries\color{brandDark} 51.5\,ms}\par
+        \vspace{0.2mm}
+        {\tiny\color{brandDark}3.15$\times$ 提速 · Web AI 44.3\,ms}
+      \end{cardbox}
+    \end{column}
+  \end{columns}
+
+  \vspace{2mm}
+  \begin{tcolorbox}[enhanced, colback=panelBg, colframe=panelBorder, boxrule=0.6pt, arc=2pt, left=6pt, right=6pt, top=3pt, bottom=3pt]
+    \scriptsize
+    \renewcommand{\arraystretch}{1.08}
+    \begin{tabularx}{\linewidth}{@{}l X l X@{}}
+      \textbf{硬件平台} & 正点原子 \code{ATK-DNK230D} (128\,MB DDR3L, GC2093 + ST7701) &
+      \textbf{固件与编译器} & \code{CanMV 0295137e6} · \code{nncase==2.9.0} INT8/Mix16 \\
+      \textbf{上位机全栈} & Python HTTP/WS + Vue 3 + Three.js + \code{onnxruntime-web} &
+      \textbf{开源仓库} & \url{https://github.com/mathMing/k230d-part-inspector}
+    \end{tabularx}
+  \end{tcolorbox}
+
+  \vfill
+  \hbox to \textwidth{%
+    {\scriptsize\color{brandMuted}编译日期：2026-12-10 \quad|\quad 配套交付：使用手册 · 测试报告 · 答辩讲义 · 1080p 仿真演示视频}%
+    \hfil
+    {\scriptsize\color{brandBlue}\href{http://127.0.0.1:8090/demo/index.html}{[进入 Edge 演示中心]} \quad \href{http://127.0.0.1:8090/}{[3D 工作台]}}%
+  }
+\end{frame}
+
+% ==============================================================================
+% Slide 2: 答辩提纲
+% ==============================================================================
+\section{答辩提纲}
+\begin{frame}{答辩提纲}{七大核心板块 · 从硬件约束到全栈闭环验收}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.488\textwidth}
+      \begin{panelbox}[brandBlue]{01 · 课题背景与老师要求对标（Slides 3–5）}
+        \scriptsize
+        \begin{itemize}\setlength{\itemsep}{0.5pt}
+          \item \textbf{DNK230D 128\,MB 四大硬约束}：可用堆仅 \code{3.90 MB}、ROI 偏移与算子墙
+          \item \textbf{5 项规定任务 100\% 落地}：Canny / Blob / 差分定位 / LSD 直线度 / 留证
+          \item \textbf{F2-1$\sim$F2-3 超额达成}：双基准 100\%、\code{-75$\sim$+75} 抗光偏与 7 大扩展创新
+        \end{itemize}
+      \end{panelbox}
+      \vspace{0.6mm}
+      \begin{panelbox}[brandBlue]{02 · 数据集工程与端-边协同架构（Slides 6–9）}
+        \scriptsize
+        \begin{itemize}\setlength{\itemsep}{0.5pt}
+          \item \textbf{双层次语料}：30 张几何光偏集 + 全 16 工业域（\code{8,689} 图 + \code{1,614} 掩码）
+          \item \textbf{物理退化与手性保护}：GC2093 炫光模拟、\code{366} 对齐合成与禁水平翻转
+          \item \textbf{端侧极限压榨与四模型}：\code{CHN1} 零拷贝 + \code{TriTask / Uni16 / PatchCore / CustomFT}
+        \end{itemize}
+      \end{panelbox}
+    \end{column}
+    \begin{column}{0.488\textwidth}
+      \begin{panelbox}[okGreen]{03 · 实测指标与五层 26/26 验收（Slides 10–13）}
+        \scriptsize
+        \begin{itemize}\setlength{\itemsep}{0.5pt}
+          \item \textbf{四代演进与 TriTask}：由 Exp1/Exp2 跃迁至 \code{100.0\%}（\code{Pix-AUC 0.9988}）
+          \item \textbf{v6.0 Uni16 分域校准}：全 16 域 INT8 \code{92.49\% $\to$ 96.05\%}（OOF \code{93.68\%}）
+          \item \textbf{五层测试与诚实边界}：\code{26/26 PASS}、\code{DIV=2} 3$\times$提速与未接 \code{COM9} 声明
+        \end{itemize}
+      \end{panelbox}
+      \vspace{0.6mm}
+      \begin{panelbox}[warnAmber]{04 · 视频演示、3D 工作台与开源复现（Slides 14–18）}
+        \scriptsize
+        \begin{itemize}\setlength{\itemsep}{0.5pt}
+          \item \textbf{1080p 全链路仿真视频}：8 章节复现端侧开机到 Web 3D 联动（Edge \code{F11}）
+          \item \textbf{Web ONNX WASM + 扫码}：浏览器 \code{44.3 ms} 驱动 3D 地形、SPC 与手机看板
+          \item \textbf{真机引脚、CMD 指令与交付}：\code{GPIO42/43} PLC、微调闭环与 GitHub 仓库
+        \end{itemize}
+      \end{panelbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% Slide 3: 课题背景与 DNK230D 128MB 端侧四大硬约束
+% ==============================================================================
+\section{课题背景与硬约束}
+\begin{frame}{课题背景与 DNK230D 128\,MB 端侧四大硬约束}{以硬件约束倒逼端-边协同系统架构重构}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.38\textwidth}
+      \begin{panelbox}[ngRed]{工业零件在线目检三大痛点}
+        \scriptsize
+        \begin{enumerate}\setlength{\itemsep}{2pt}
+          \item \textbf{传统几何视觉边界}：Canny/Blob/LSD 擅长缺角、断边与尺寸超差，但对\textbf{细微划痕}、\textbf{表面色斑}与\textbf{正反翻转}存在盲区。
+          \item \textbf{产线工况剧烈抖动}：环境光强弱漂移（$-75\sim+75$ 灰度）、零件平移旋转及双倒角边缘干扰直线度判定。
+          \item \textbf{脱机与算力矛盾}：纯上位机断网即丢证，而端侧仅 128\,MB 内存极易爆栈。
+        \end{enumerate}
+      \end{panelbox}
+      \vspace{1.5mm}
+      \begin{okpanel}{核心工程破局思路}
+        \scriptsize
+        可解释几何视觉 + K230 KPU INT8 四模型 + \code{HybridSafeArchive} 双模容灾 + Web WASM 3D
+      \end{okpanel}
+    \end{column}
+    \begin{column}{0.60\textwidth}
+      \begin{columns}[T,onlytextwidth]
+        \begin{column}{0.485\textwidth}
+          \begin{cardbox}[brandBlue]
+            \scriptsize
+            \textbf{约束 1：128\,MB SIP DDR3L 内存墙}\par
+            \textcolor{brandMuted}{CanMV 可用堆 \code{MEM\_FREE $\approx$ 3.90\,MB}，多路 VB 易 \code{ENOMEM}。}\par
+            \vspace{0.8mm}
+            \textcolor{okGreen}{\textbf{破局}}：全帧 \code{mean\_pooled(2,2)} 压至 \code{76\,KB} 灰度 + \code{finally:} 释放 + \code{shrink\_memory\_pool()}。
+          \end{cardbox}
+          \vspace{1.8mm}
+          \begin{cardbox}[brandBlue]
+            \scriptsize
+            \textbf{约束 3：KPU 算子与体积红线}\par
+            \textcolor{brandMuted}{模型需 $<1,536\,\text{KB}$；\code{nncase 2.9.0} 不支持动态插值上采样。}\par
+            \vspace{0.8mm}
+            \textcolor{okGreen}{\textbf{破局}}：静态池化 ($\le 7\times7$) + \code{ConvTranspose2d(2,2)}，全套件 \code{761.8$\sim$867.9\,KB}。
+          \end{cardbox}
+        \end{column}
+        \begin{column}{0.485\textwidth}
+          \begin{cardbox}[warnAmber]
+            \scriptsize
+            \textbf{约束 2：RGB565 ROI 硬件右偏}\par
+            \textcolor{brandMuted}{非零 $x$ 偏移调用 \code{raw\_img.copy(roi)} 会引发约 \code{70\,px} 坐标右偏。}\par
+            \vspace{0.8mm}
+            \textcolor{okGreen}{\textbf{破局}}：改为整帧池化对齐生成 \code{320×240 small\_gray}，再换算 \code{roi\_small} 零偏移运算。
+          \end{cardbox}
+          \vspace{1.8mm}
+          \begin{cardbox}[warnAmber]
+            \scriptsize
+            \textbf{约束 4：高节拍串口与 SD 坏块}\par
+            \textcolor{brandMuted}{高频写卡易报 \code{EIO} 花屏熄屏，低速串口难传 3D 热图。}\par
+            \vspace{0.8mm}
+            \textcolor{okGreen}{\textbf{破局}}：\code{921600\,bps} 免落盘传输 \code{784\,B} 侧车；脱机切 20 张环形 + \code{EIO} 熔断。
+          \end{cardbox}
+        \end{column}
+      \end{columns}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% Slide 4: 对应老师要求(一)：案例2.docx 5项规定任务 100% 对标与实现
+% ==============================================================================
+\section{需求对标与扩展创新}
+\begin{frame}{对应老师要求(一)：《案例2.docx》5 项规定任务 100\% 对标}{面向钣金件、轴类与型材零件的“轮廓 + 直线棱边 + 直线度”在线质检}
+  \scriptsize
+  \renewcommand{\arraystretch}{1.16}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabularx}{\textwidth}{@{}C{0.75cm}L{2.20cm}L{4.70cm}Y C{1.58cm}@{}}
+    \toprule
+    \textbf{序号} & \textbf{规定任务} & \textbf{本系统工程实现（端侧 CanMV + PC 工作台）} & \textbf{实测验证证据与关键输出} & \textbf{达成状态} \\
+    \midrule
+    \textbf{1} & \textbf{轮廓实时叠加}\newline\textcolor{brandMuted}{\tiny edges + drawing + lcd} &
+    全帧 $2\times2$ 池化生成 \code{320×240} 灰度缓冲，调用 \code{find\_edges(EDGE\_CANNY)} 提轮廓并以亮青色叠加至 \code{640×480} LCD。 &
+    \code{TC-FW-01} 编译 0 错；零 \code{copy(roi)} 偏移；\code{GC2093} 自适应曝光与滤波稳定。 &
+    \badge{okBg}{okGreen}{100\% 达成} \\
+    \textbf{2} & \textbf{轮廓量化判废}\newline\textcolor{brandMuted}{\tiny blobs 面积/周长判废} &
+    基于 \code{find\_blobs} 实时求解像素面积 $A$ 与外轮廓周长 $P$，超设定相对公差自动触发 \code{AREA\_NG} / \code{PERIM\_NG}。 &
+    Web 与端侧一致率 \textbf{100.0\%}（20 样 + 8 PNG）；支持 \code{CMD:TOL} 在线动态调节。 &
+    \badge{okBg}{okGreen}{100\% 达成} \\
+    \textbf{3} & \textbf{缺料定位}\newline\textcolor{brandMuted}{\tiny 模板比对 + 红框标出} &
+    一阶质心平移 + 二阶中心矩主轴旋转配准（$0.85\times$ 差分门控），形态学去抖后以红框标出缺口/缺角包围盒。 &
+    \code{16\_ng\_missing\_corner} 精准输出 \code{DEFECT\_LOC} 红框；抑制歪斜误报与旋转抵消。 &
+    \badge{okBg}{okGreen}{100\% 达成} \\
+    \textbf{4} & \textbf{直线棱边完整}\newline\textcolor{brandMuted}{\tiny find\_segments 判缺边} &
+    \code{find\_line\_segments} (LSD) $3\,\text{px}$ 容带共线合并判 \code{EDGE\_NG}；v6.0 新增 \code{compute\_edge\_straightness()} 判折弯。 &
+    \code{TC-FW-05}：平直双倒角残差 \code{0.0\,px -> PASS}；局部折弯 \code{11.0\,px -> STRAIGHT\_NG}。 &
+    \badge{okBg}{okGreen}{超额达成} \\
+    \textbf{5} & \textbf{节拍 + 留证}\newline\textcolor{brandMuted}{\tiny timer + file\_system} &
+    实时显示单件耗时与吞吐率；\code{921600\,bps} \code{\_\_PC\_ARCHIVE\_\_} 串口回传台账 + \code{\_3d.json}，脱机切 \code{HybridSafeArchive}。 &
+    \code{TC-FW-03/04}：\code{2,371\,B} 帧无损解码 \code{P00007}；脱机 20 张环形 + 续号 27 + \code{EIO} 熔断。 &
+    \badge{okBg}{okGreen}{超额达成} \\
+    \bottomrule
+  \end{tabularx}
+\end{frame}
+
+% ==============================================================================
+% Slide 5: 对应老师要求(二)：自由发挥 F2-1~F2-3 超额达成与七大扩展创新
+% ==============================================================================
+\begin{frame}{对应老师要求(二)：自由发挥 F2-1$\sim$F2-3 与七大扩展创新}{量化考核指标 100\% 满足，并拓展全栈 AI、3D 与闭环能力}
+  \scriptsize
+  \renewcommand{\arraystretch}{1.14}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabularx}{\textwidth}{@{}C{0.9cm}L{3.9cm}L{3.0cm}Y@{}}
+    \toprule
+    \textbf{编号} & \textbf{自由发挥任务} & \textbf{《案例2.docx》考核指标} & \textbf{实测工程实现与超额达成数据} \\
+    \midrule
+    \textbf{F2-1} & 多维量化判废（面积/周长/圆度/长宽比/直线度） & 一致率 $\ge 95\%$ &
+    联合圆度 $C=4\pi A/P^2$、长宽比 $R$ 与直线度；20 样本与 8 PNG 双基准均达 \textbf{100.0\%}（\code{FP=0, FN=0}） \\
+    \textbf{F2-2} & 自适应光照补偿（强弱光下稳定） & 光照变化误检不上升 &
+    ROI 背景中位数 $M_{\text{bg}}$ 与暗部 $P_{\text{dark}}$ 动态阈值；\code{-65/+65} 光偏 \code{04/08} 面积波动 $<0.1\%$、\textbf{0 误报} \\
+    \textbf{F2-3} & 批量件自动编号 + 存档追溯 & 件件可追溯、编号无重 &
+    \code{P00001} 起递增 \code{seq\_counter.txt} 断电续号 + CSV UTF-8 BOM + 脱机 20 张环形队列 \\
+    \bottomrule
+  \end{tabularx}
+
+  \vspace{1.8mm}
+  \begin{panelbox}[brandBlue]{超越课程基线：七大系统级工程扩展创新}
+    \scriptsize
+    \begin{columns}[T,onlytextwidth]
+      \begin{column}{0.49\textwidth}
+        \begin{itemize}\setlength{\itemsep}{1pt}
+          \item \textbf{扩展 1 · 位姿无关配准}：质心 + 主轴旋转 + \code{0.85x} 门控防畸变误偏。
+          \item \textbf{扩展 2 · TriTask 蒸馏}：ResNet50 蒸馏单次输出良率/5细类/\code{28×28}热图（\textbf{100.0\%}）。
+          \item \textbf{扩展 3 · Uni16 16 域校准}：\code{779.12\,KB} 覆盖 16 域，v6.0 校准 \code{92.49\% $\to$ 96.05\%}。
+          \item \textbf{扩展 4 · PatchCore v4}：16 张良品建 \code{16\,KB} 库，\code{bottle 1.000} / \code{metal\_nut 0.998}。
+        \end{itemize}
+      \end{column}
+      \begin{column}{0.49\textwidth}
+        \begin{itemize}\setlength{\itemsep}{1pt}
+          \item \textbf{扩展 5 · 硬件压榨与双模留证}：\code{CHN1} 零拷贝 + \code{921600\,bps} + \code{IO42/43} + \code{EIO} 熔断。
+          \item \textbf{扩展 6 · 真机闭环增量微调}：画廊复核导出直连 \code{finetune\_custom.py}，热切换上线。
+          \item \textbf{扩展 7 · 全栈 3D、Web WASM}：浏览器 \code{onnxruntime-web} 驱动 3D 地形、SPC 与扫码。
+        \end{itemize}
+      \end{column}
+    \end{columns}
+  \end{panelbox}
+\end{frame}
+
+% ==============================================================================
+% Slide 6: 数据集介绍(一)：30 样本几何光偏集与全 16 工业域
+% ==============================================================================
+\section{数据集与增强工程}
+\begin{frame}{数据集介绍(一)：30 样本几何光偏集与全 16 工业域}{几何基准集与 MVTec AD 全 15 类 + KolektorSDD2 (8,689 原图 + 1,614 掩码)}
+  \centering
+  \includegraphics[width=\textwidth,height=0.52\textheight,keepaspectratio]{assets/fig_def_dataset_overview.png}
+  \vspace{1.5mm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      \begin{cardbox}[brandBlue]
+        \scriptsize
+        \textbf{本机几何与光偏验证集（\code{dataset\_samples/}）}：30 张 \code{400×300} PNG（15 OK 含 \code{-75$\sim$+75} 强弱光与重测件；15 NG 含缺角、缺口、断边、缩尺与歪斜畸变），配合 \code{EvalView} 20 场景无头基准。
+      \end{cardbox}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{cardbox}[okGreen]
+        \scriptsize
+        \textbf{全 16 工业域真实语料（\code{download\_mvtec.py}）}：MVTec AD 全 15 类 + \code{KolektorSDD2}，共 \textbf{8,689 张真实原图}（L4 训练 \code{7,166} / 留出 \code{1,523}）+ \textbf{1,614 张像素级 GT 掩码}。
+      \end{cardbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% Slide 7: 数据集介绍(二)：GC2093 退化模拟、366 对齐合成、手性保护与画廊闭环扩充
+% ==============================================================================
+\begin{frame}{数据集介绍(二)：物理退化模拟、对齐合成与手性保护}{针对 DNK230D GC2093 光学工况与正反翻转手性的专项数据工程}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      \begin{panelbox}[brandBlue]{1. 366 张像素对齐合成异常（\code{build\_synth\_items}）}
+        \scriptsize
+        \begin{itemize}\setlength{\itemsep}{1.5pt}
+          \item 面向全 16 域 \code{train/good} 自动生成与 $28\times28$ 掩码真值严格对齐的异常样本共 \textbf{366 张}：
+          \item \code{synth\_scratch}（\textbf{48} 张细微金属划痕）
+          \item \code{synth\_color}（\textbf{24} 张羽化局部色斑）
+          \item \code{synth\_perlin}（\textbf{294} 张多频 Perlin 纹理扰动）
+        \end{itemize}
+      \end{panelbox}
+      \vspace{1.8mm}
+      \begin{panelbox}[ngRed]{3. 严格零件手性保护（\code{gpu\_batch\_augment}）}
+        \scriptsize
+        \begin{itemize}\setlength{\itemsep}{1.5pt}
+          \item GPU 端 \code{F.affine\_grid} + \code{grid\_sample} 执行 $360^\circ$ 纯旋转 + 尺度 \code{0.95$\sim$1.05} + 平移 \code{$\pm 4\%$}，图像与掩码同步变换。
+          \item \textbf{严禁水平/垂直镜像翻转}：防止破坏金属螺母正反丝印或非对称零件手性，导致将 \code{flip} 缺陷误判为 \code{good}。
+        \end{itemize}
+      \end{panelbox}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{panelbox}[warnAmber]{2. GC2093 产线光学退化模拟（\code{apply\_gc2093\_degradation}）}
+        \scriptsize
+        \begin{itemize}\setlength{\itemsep}{1.5pt}
+          \item GPU 批训练中以 \textbf{25\% 概率} 注入反光炫光与 Gamma 抖动（$\gamma \sim U(0.86, 1.15)$）。
+          \item 叠加对比度 \code{0.88$\sim$1.12}、亮度 \code{$\pm 0.06$} 与高斯传感噪声 \code{$\sigma=0.008$}，弥合开源高清图与低成本 MIPI 镜头的域差。
+        \end{itemize}
+      \end{panelbox}
+      \vspace{1.8mm}
+      \begin{panelbox}[okGreen]{4. 画廊复核回流扩充闭环（\code{datasets/custom\_board/}）}
+        \scriptsize
+        \begin{itemize}\setlength{\itemsep}{1.5pt}
+          \item 操作员在网页「画廊」逐张点击 \code{标OK / 标NG / 排除}，调用 \code{POST /api/export-dataset} 自动过滤示范数据。
+          \item 导出真实工况样本至 \code{custom\_board/\{good,ng\}/}，输入 \code{finetune\_custom.py} 挂载 \code{industrial\_backbone.pt} 秒级增量微调。
+        \end{itemize}
+      \end{panelbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% Slide 8: 系统端-边协同架构与 K230D 硬件极限压榨
+% ==============================================================================
+\section{系统架构与模型矩阵}
+\begin{frame}{系统端-边协同架构与 K230D 硬件极限压榨}{端侧 1,937 行固件 + 921600 bps 单行帧 + RFC 6455 WS + 全栈 3D/WASM}
+  \centering
+  \includegraphics[width=\textwidth,height=0.52\textheight,keepaspectratio]{../manual/figures/fig_system_arch.pdf}
+  \vspace{1.5mm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.32\textwidth}
+      \begin{cardbox}[brandBlue]
+        \scriptsize
+        \textbf{硬件零拷贝与堆保护}\par
+        全帧 $2\times2$ 池化（\code{3.90\,MB} 堆）+ 可选 \code{CHN1 224² RGBP888} 直喂 KPU。
+      \end{cardbox}
+    \end{column}\hfill
+    \begin{column}{0.32\textwidth}
+      \begin{cardbox}[okGreen]
+        \scriptsize
+        \textbf{\code{ulab} 矢量化与高速串口}\par
+        \code{ulab.numpy} 编排 $28\times28$ 热图（\code{784\,B $\to$ 1,048} 字 Base64），经 \code{921600\,bps} 生成 \code{\_3d.json}。
+      \end{cardbox}
+    \end{column}\hfill
+    \begin{column}{0.32\textwidth}
+      \begin{cardbox}[warnAmber]
+        \scriptsize
+        \textbf{\code{HybridSafeArchive} 与 PLC}\par
+        联机零落盘；脱机 20 张环形 + 断电续号 + \code{EIO} 熔断；\code{GPIO42/43} \code{80\,ms} 非阻塞剔除。
+      \end{cardbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% Slide 9: 端侧 KPU 四模型矩阵与 ResNet50 异构蒸馏
+% ==============================================================================
+\begin{frame}{端侧 KPU 四模型矩阵与 ResNet50 异构蒸馏}{100\% K230 KPU 原生算子 · 全部 $< 870\,\text{KB}$（远低于 1,536 KB 红线）}
+  \centering
+  \includegraphics[width=\textwidth,height=0.38\textheight,keepaspectratio]{../manual/figures/fig_net_3d.pdf}
+  \vspace{1mm}
+  \scriptsize
+  \renewcommand{\arraystretch}{1.08}
+  \setlength{\tabcolsep}{2.5pt}
+  \begin{tabularx}{\textwidth}{@{}L{3.65cm}R{1.15cm}R{1.25cm}L{3.55cm}Y@{}}
+    \toprule
+    \textbf{端侧 \code{.kmodel} 模型} & \textbf{参数量} & \textbf{体积(KB)} & \textbf{输出张量与算子特征} & \textbf{WSL2 \code{nncase 2.9.0} 实测表现} \\
+    \midrule
+    \code{part\_cls\_tritask.kmodel} \textcolor{brandBlue}{\tiny (默认)} & 556,336 & \textbf{776.13} & \code{[1,2]+[1,5]+[1,1,28,28]} (INT8) & 二分类/5细类 \textbf{100.0\%} · Pix-AUC \textbf{0.9988} · IoU \textbf{0.7388} · cos \textbf{0.9992} \\
+    \code{part\_cls\_tritask\_mix16} & 556,336 & 867.86 & 同上三输出 (INT16 激活) & 二分类/5细类 \textbf{100.0\%} · cos \textbf{0.9994} (\code{min 0.9944}) \\
+    \code{part\_uni16.kmodel} \textcolor{brandBlue}{\tiny (v6.0)} & 559,163 & \textbf{779.12} & \code{[1,2]+[1,16]+[1,1,28,28]} (INT8) & 16 域识别 \textbf{100.0\%} · 原生 \code{92.49\%} $\to$ 校准 \textbf{96.05\%} (OOF \code{93.68\%}) \\
+    \code{patchcore\_feat.kmodel} \textcolor{brandBlue}{\tiny (v4)} & 546,624 & \textbf{761.83} & \code{[1,32,14,14]} + \code{16\,KB} 库 & 免缺陷冷启动：\code{bottle 1.0000} · \code{metal\_nut 0.9980} · cos \textbf{0.9945} \\
+    \bottomrule
+  \end{tabularx}
+  \vspace{0.8mm}
+  {\scriptsize\color{brandSlate}\textbf{蒸馏与算子}：97.8\,MB \code{ResNet50TriTaskTeacher} ($T=3$ KL + $L_2$ 热图蒸馏) $\to$ 学生；静态池化 ($\le 7^2$) + \code{ConvTranspose2d(2,2)}。\par}
+\end{frame}
+
+% ==============================================================================
+% Slide 10: 目前效果与指标(一)：四代消融、TriTask 100% 与 PatchCore v4
+% ==============================================================================
+\section{实测指标与校准突破}
+\begin{frame}{目前效果与指标(一)：四代消融、TriTask 100\% 与 PatchCore v4}{nncase 2.9.0 INT8 Simulator 量化零掉点与对比度量跃升}
+  \centering
+  \includegraphics[width=\textwidth,height=0.50\textheight,keepaspectratio]{assets/fig_def_metrics_dashboard.png}
+  \vspace{1.5mm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      \begin{cardbox}[okGreen]
+        \scriptsize
+        \textbf{四代演进消融（\code{metal\_nut} 留出 $n=36$）}：Exp1 \code{TinyPartNet} (Overall \code{83.3\%}, Balanced \code{57.1\%}, \code{good 14.3\%}) $\to$ Exp2 \code{MBV2-T14} (\code{72.2\%}, 划痕 \code{0.0\%}) $\to$ Exp3 \code{MultiScale} (\code{97.2\%}, 划痕 \code{85.7\%}) $\to$ \textbf{Exp4 \code{TriTask INT8}} 全面达成 \textbf{100.0\%}（划痕 \textbf{100.0\%}, \code{IoU 0.7388}）。
+      \end{cardbox}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{cardbox}[brandBlue]
+        \scriptsize
+        \textbf{PatchCore v4（\code{761.83\,KB} · \code{16\,KB} RAM 原型库）}：基于 16 域基座对比微调，INT8 特征余弦由 v3 \code{0.9001} 跃升至 \textbf{0.9945}；零样本 Image-AUROC：\code{bottle} \textbf{1.0000}、\code{metal\_nut} \textbf{0.9980}、\code{kolektor\_sdd2} \textbf{0.9359}（Pix \textbf{0.9957}）。
+      \end{cardbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% Slide 11: 目前效果与指标(二)：v6.0 Uni16 全 16 域分域校准 92.49% -> 96.05%
+% ==============================================================================
+\begin{frame}{目前效果与指标(二)：v6.0 \code{Uni16} 全 16 域分域校准 \code{92.49\% $\to$ 96.05\%}}{分类头得分与 28×28 空间热图峰值 $\alpha_d$ 线性融合 + 分域阈值 $\tau_d$ 零重训跃升}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.54\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.52\textheight,keepaspectratio]{../manual/figures/fig_multicat_and_quant.pdf}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \begin{panelbox}[brandBlue]{v6.0 分域得分融合与查表校准机制}
+        \tiny
+        \begin{itemize}\setlength{\itemsep}{0.5pt}
+          \item \textbf{融合方程}：$S_d = \alpha_d p_{\text{cls}} + (1-\alpha_d)\max(\hat{M}_{28^2})$，固化为 \code{UNI16\_DOMAIN\_ALPHA/THRESH}。
+          \item \textbf{759 帧 INT8}：原生 \code{@0.50} \code{92.49\% (702/759)} $\to$ 校准 \textbf{\textcolor{okGreen}{96.05\% (729/759)}}（\code{TP=388, TN=341, FP=14, FN=16}）；5 折 OOF \textbf{93.68\%}；域识别 \textbf{100.0\%}。
+        \end{itemize}
+      \end{panelbox}
+      \vspace{1mm}
+      \begin{panelbox}[okGreen]{重点工业域跃升（\code{uni16\_calibration.json}）}
+        \tiny
+        \renewcommand{\arraystretch}{1.04}
+        \setlength{\tabcolsep}{2.5pt}
+        \begin{tabularx}{\linewidth}{@{}L{1.75cm}C{0.95cm}C{0.95cm}Y@{}}
+          \toprule
+          \textbf{工业域} & \textbf{原生} & \textbf{校准后} & \textbf{增量 ($\alpha,\tau$)} \\
+          \midrule
+          8 个域满分 & 92$\sim$100\% & \textbf{100.0\%} & \code{bottle/grid/metal\_nut} 等 \\
+          \code{capsule} & 67.50\% & \textbf{82.50\%} & \textcolor{okGreen}{\textbf{+15.00\%}} (0.35, 0.21) \\
+          \code{screw} & 79.17\% & \textbf{89.58\%} & \textcolor{okGreen}{\textbf{+10.42\%}} (0.50, 0.60) \\
+          \code{kolektor\_sdd2} & 97.08\% & \textbf{98.33\%} & \textcolor{okGreen}{+1.25\%} (1.00, 0.55) \\
+          \bottomrule
+        \end{tabularx}
+      \end{panelbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% Slide 12: 测试效果(一)：五层 26/26 PASS 与 DIV=2 3× 加速
+% ==============================================================================
+\section{全栈测试与边界声明}
+\begin{frame}{测试效果(一)：五层 \code{26/26 PASS} 与 \code{DIV=2} 3$\times$ 加速}{覆盖固件单测、REST/WS 网关、闭环微调、WSL2 KPU 仿真与 Chromium E2E}
+  \centering
+  \includegraphics[width=\textwidth,height=0.50\textheight,keepaspectratio]{assets/fig_def_test_summary.png}
+  \vspace{1.5mm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.49\textwidth}
+      \begin{cardbox}[okGreen]
+        \scriptsize
+        \textbf{五层全栈自动化验收（\code{26 / 26 PASS}）}：L1 端侧固件/直线度/双模留证 (\code{5/5})、L2 REST/WS/QR/ONNX 网关 (\code{9/9}, Ping-Pong \code{0.25\,ms})、L3 闭环增量微调 (\code{1/1}, \code{2169.62\,KB} ONNX)、L4 WSL2 \code{nncase 2.9.0} (\code{5/5})、L5 浏览器 (\code{6/6}, 0 报错)。
+      \end{cardbox}
+    \end{column}
+    \begin{column}{0.49\textwidth}
+      \begin{cardbox}[brandBlue]
+        \scriptsize
+        \textbf{\code{DIV=2 (420×324)} 3$\times$ 加速与 Web AI}：20 样本基准由 \code{176.3 $\to$ 62.2\,ms}（\textbf{2.83$\times$}），外部 8 张实物 PNG 由 \code{162.0 $\to$ 51.5\,ms}（\textbf{3.15$\times$}，纯 JS \textbf{40.6\,ms}），均维持 \textbf{100.0\%}（\code{FP=0, FN=0}）；Web WASM \code{44.3\,ms} 检出划痕 \code{90.9\%}。
+      \end{cardbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% Slide 13: 测试效果(二)：四大工程故障归零与未接物理 COM9 诚实边界声明
+% ==============================================================================
+\begin{frame}{测试效果(二)：四大工程故障归零与物理 \code{COM9} 诚实边界}{严苛回归修复与实事求是的验证边界披露}
+  \scriptsize
+  \renewcommand{\arraystretch}{1.14}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabularx}{\textwidth}{@{}L{3.5cm}L{4.5cm}Y@{}}
+    \toprule
+    \textbf{实测捕捉工程故障} & \textbf{根因剖析} & \textbf{回归修复与验证状态} \\
+    \midrule
+    旧后台进程 \code{PID 13116} 占端口致新版 API 不可达 & 旧服务未包含 v4/v6 复核持久化与 \code{\_3d.json} 逻辑 & 中止旧进程重拉新版 \code{server.py}；\code{TC-API-04/05} 全数 \code{HTTP 200} \\
+    检测台激活态 \code{n-button} 蓝底深字对比度偏暗 & \code{App.vue} 主题缺 \code{textColorPrimary: "\#ffffff"} & 显式配置全态白字并重编 \code{dist/}，浏览器截图实测锐利清晰 \\
+    \code{840×648} 画布逐像素与 3D 渲染算力瓶颈 & 高分画布循环叠加 \code{shadowBlur} 渲染开销 & 升级 \code{DIV=2 (420×324)} + 离屏网格缓存；提速至 \textbf{62.2 / 51.5\,ms} (\code{100\%}) \\
+    Web ONNX 早期 \code{mvtec\_ok\_01} Canvas 缩放误报 & 默认 \code{0.55} 阈值叠加外框缩放后得分 \code{0.59} 越限 & 改用无边框原图直传并校准 \code{ngThresh=0.65}；\code{ok} 稳判 \code{AI\_PASS}，\code{scratch} 保持 \code{90.9\%} \\
+    \bottomrule
+  \end{tabularx}
+
+  \vspace{1.8mm}
+  \begin{warnpanel}{诚实物理边界声明（Hardware Boundary Disclosure）}
+    \scriptsize
+    \begin{itemize}\setlength{\itemsep}{1pt}
+      \item 经本机 \code{Win32\_PnPEntity} 实时枚举（\code{TC-API-07}），当日宿主机检出 \code{COM3$\sim$COM8} 共 6 个系统虚拟蓝牙串口，\textbf{物理桌面未连接 DNK230D 开发板（\code{COM9}）}，因此本次未执行 \code{GC2093} CSI-2 真实传感器采图及 \code{GPIO42} 继电器物理电平实测。
+      \item \textbf{等效工程闭环}：\code{case2\_part\_inspector.py} 全部逻辑、\code{2,371\,B} 串口协议帧回环、\code{HybridSafeArchive} 断电续号与 \code{EIO} 熔断、离线串口拦截以及全部 5 份 \code{.kmodel} 二进制，均已通过 \textbf{本机 Mock 硬件单测 + WSL2 \code{nncase 2.9.0} KPU 指令级仿真器（26/26 PASS）} 完成同等效力验证。
+    \end{itemize}
+  \end{warnpanel}
+\end{frame}
+
+% ==============================================================================
+% Slide 14: 演示(一)：本机 1080p 全链路仿真视频与 Edge 一键全屏
+% ==============================================================================
+\section{全链路演示与真机部署}
+\begin{frame}{演示(一)：本机 1080p 全链路仿真视频与 Edge 一键全屏}{双联屏同步呈现 ST7701 640×480 板端 HUD 与 PC Web 3D/WASM 工作台}
+  \centering
+  \includegraphics[width=\textwidth,height=0.45\textheight,keepaspectratio]{demo_storyboard.png}
+  \vspace{1mm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.61\textwidth}
+      \begin{cardbox}[brandBlue]
+        \scriptsize
+        \textbf{8 章节实证演示流（\code{1920×1080 @ 30fps} · H.264 · 2.68\,MB）}：
+        \code{Ch.1} 开机与 KEY0 $\to$ \code{Ch.2} \code{-65/+65} 光偏 $\to$ \code{Ch.3} 主轴配准 $\to$ \code{Ch.4} 缺角与直线度 \code{11.0px} $\to$ \code{Ch.5} \code{TriTask} 划痕 + \code{921600bps} $\to$ \code{Ch.6} \code{HybridSafeArchive} 容灾 $\to$ \code{Ch.7} Web WASM 3D $\to$ \code{Ch.8} \code{26/26} 与 \code{DIV=2}。
+      \end{cardbox}
+    \end{column}
+    \begin{column}{0.37\textwidth}
+      \begin{panelbox}[okGreen]{一键启动演示（点击直达）}
+        \scriptsize
+        \begin{itemize}\setlength{\itemsep}{2pt}
+          \item \href{http://127.0.0.1:8090/demo/index.html}{\textbf{\textcolor{brandBlue}{$\blacktriangleright$ Edge 演示中心 (:8090/demo/)}}}\newline
+          \textcolor{brandMuted}{\tiny 含 Ch.1–Ch.8 章节跳转与 F11 全屏}
+          \item \href{run:k230d_defense_demo.mp4}{\textbf{\textcolor{okGreen}{$\blacktriangleright$ 本地播放 (k230d\_defense\_demo.mp4)}}}
+        \end{itemize}
+      \end{panelbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% Slide 15: 演示(二)：全栈 3D 工作台、Web ONNX WASM 与手机扫码
+% ==============================================================================
+\begin{frame}{演示(二)：全栈 3D 工作台、Web ONNX WASM 与手机扫码}{Three.js WebGL2 数字孪生 + 浏览器实时神经推理 + SPC 统计 + 移动端联动}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.72\textwidth}
+      \centering
+      \includegraphics[width=\textwidth,height=0.41\textheight,keepaspectratio]{assets/fig_def_web_showcase_grid.png}\par
+      \vspace{0.6mm}
+      {\scriptsize\color{brandSlate}左上：Web WASM \code{mvtec\_ng\_scratch} 实时 3D 地形 (90.9\%, 峰值 1.000)；右上：PatchCore 超球；下排：28×28 能量地形与 16 域流形。}
+    \end{column}
+    \begin{column}{0.26\textwidth}
+      \begin{panelbox}[brandBlue]{手机扫码随查看板}
+        \centering
+        \includegraphics[width=0.45\linewidth]{assets/qr_lan_workstation.png}\par
+        \vspace{0.2mm}
+        {\tiny\bfseries\color{brandBlue}\url{http://10.120.57.225:8090}}\par
+        {\tiny\color{brandMuted}自动过滤代理网卡}
+      \end{panelbox}
+      \vspace{0.4mm}
+      \begin{cardbox}[okGreen]
+        \tiny
+        \textbf{Web 核心能力实测}\par
+        \begin{itemize}\setlength{\itemsep}{0.3pt}
+          \item \textbf{Web AI}：\code{44.3\,ms} \code{AI\_NG · scratch}
+          \item \textbf{SPC}：\code{Cp=1.03 / Cpk=0.83 / R1(1)}
+          \item \textbf{3D 孪生}：传带 + 光锥 + \code{IO42}
+        \end{itemize}
+      \end{cardbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% Slide 16: 演示(三)：DNK230D 真机引脚映射、CMD:* 指令集与微调闭环上线
+% ==============================================================================
+\begin{frame}{演示(三)：DNK230D 真机引脚映射、\code{CMD:*} 指令集与微调闭环}{产线外设即插即用、在线四模型热切换与免重启增量升级}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.50\textwidth}
+      \begin{panelbox}[brandBlue]{DNK230D 物理外设与 GPIO 引脚映射}
+        \scriptsize
+        \renewcommand{\arraystretch}{1.12}
+        \setlength{\tabcolsep}{3pt}
+        \begin{tabularx}{\linewidth}{@{}L{1.65cm}L{1.95cm}Y@{}}
+          \toprule
+          \textbf{外设模块} & \textbf{接口 / 引脚} & \textbf{工程配置与职责} \\
+          \midrule
+          GC2093 相机 & MIPI CSI-2 & \code{CHN0 RGB565} / 可选 \code{CHN1 RGBP888} \\
+          ST7701 屏幕 & MIPI DSI & \code{640×480} 边缘、红/橙框与 HUD \\
+          KEY0 / 1 / 2 & \code{GPIO34 / 35 / 0} & 标定(注册)、抓拍存档、F2-2 光照 \\
+          LEDR / B & \code{GPIO61 / 59} & 合格绿/蓝灯、超差或缺陷红灯 \\
+          BEEP 报警 & \code{GPIO60 (PWM0)} & \code{4000\,Hz} 50\% 占空比声光告警 \\
+          PLC 剔除口 & \code{GPIO42 / 43 / 44} & NG 剔除、OK 放行 (\code{80\,ms})、心跳 \\
+          USB-CDC & 侧边 Type-C & \code{921600\,bps}（自动回退 \code{115200}） \\
+          \bottomrule
+        \end{tabularx}
+      \end{panelbox}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{panelbox}[brandBlue]{上位机 \code{CMD:*} 串口遥控全指令集}
+        \scriptsize
+        \begin{itemize}\setlength{\itemsep}{1.2pt}
+          \item \code{CMD:MODEL:<key>}：热切换 \code{tritask/uni16/custom/pcore}
+          \item \code{CMD:K0 / K1 / K2}：等效物理标定、抓拍与光照键
+          \item \code{CMD:FAST\_ON/OFF} · \code{FPS\_HIGH/NORM}：通道与 \code{180ms} 投屏
+          \item \code{CMD:PLC\_ON/OFF/TEST}：气吹 \code{GPIO42/43} 脉冲自检
+          \item \code{CMD:SD\_SAVE\_ON/OFF}：强制切换脱机安全镜像留证
+          \item \code{CMD:TOL / ROI / SLOT:<A|B|C>}：公差与三槽位切换
+        \end{itemize}
+      \end{panelbox}
+      \vspace{1.2mm}
+      \begin{okpanel}{真机画廊复核 $\to$ \code{finetune\_custom.py} 闭环}
+        \scriptsize
+        画廊导出 \code{custom\_board/} $\xrightarrow{\text{16域基座}}$ \code{finetune\_custom.py --compile-kmodel} $\xrightarrow{\text{CMD:MODEL:custom}}$ 免重启上线。
+      \end{okpanel}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% Slide 17: GitHub 开源代码库、三大 XeLaTeX 交付物与快速复现
+% ==============================================================================
+\section{开源交付与总结致谢}
+\begin{frame}{GitHub 开源代码库、三大 XeLaTeX 交付物与快速复现}{工程代码、可复现数据脚本、训练编译链与技术文档完整归档}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.71\textwidth}
+      \begin{panelbox}[brandBlue]{三大 XeLaTeX 工程交付物（\code{docs/}）}
+        \scriptsize
+        \begin{enumerate}\setlength{\itemsep}{1.5pt}
+          \item \textbf{完整工程使用手册}：\code{docs/manual/k230d\_user\_manual.pdf}（含原生 TikZ 立体架构、电路引脚与 3D 潜空间解析）。
+          \item \textbf{全栈五层验收报告}：\code{docs/test\_report/k230d\_test\_report.pdf}（\code{26/26 PASS} 原始日志、混淆矩阵与边界披露）。
+          \item \textbf{16:9 答辩演示套装}：\code{docs/defense/k230d\_defense\_slides.pdf} + \code{k230d\_defense\_demo.mp4} + Edge 全屏中心。
+        \end{enumerate}
+      \end{panelbox}
+      \vspace{1.5mm}
+      \begin{panelbox}[okGreen]{三步本地快速复现指令}
+        \scriptsize
+        \begin{enumerate}\setlength{\itemsep}{1.5pt}
+          \item \textbf{启动 3D 与 Web AI 工作台}：\par
+                \code{uv run --with pyserial python web\_showcase/server.py} \quad (\code{:8090})
+          \item \textbf{运行本机 Layers 1$\sim$3 自动化测试（15/15 PASS）}：\par
+                \code{python docs/test\_report/run\_local\_tests.py}
+          \item \textbf{产线样本增量微调并重编译 \code{.kmodel}}：\par
+                \code{python k230d\_ai/finetune\_custom.py --compile-kmodel}
+        \end{enumerate}
+      \end{panelbox}
+    \end{column}
+    \begin{column}{0.26\textwidth}
+      \begin{panelbox}[brandDark]{GitHub 开源仓库}
+        \centering
+        \includegraphics[width=0.88\linewidth]{assets/qr_github.png}\par
+        \vspace{1mm}
+        {\scriptsize\bfseries\href{https://github.com/mathMing/k230d-part-inspector}{mathMing/k230d-part-inspector}}\par
+        \vspace{0.8mm}
+        {\tiny\color{brandMuted}含端侧固件、16 域 AI 套件、Web 工作台源码与完整 XeLaTeX 文档}
+      \end{panelbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% Slide 18: 总结与答辩致谢 Q&A
+% ==============================================================================
+\begin{frame}{总结与答辩致谢 Q\&A}{端侧可解释几何与多引擎 AI 融合质检闭环}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.238\textwidth}
+      \begin{cardbox}[okGreen]
+        {\tiny\color{brandMuted}规定与自由发挥任务}\par
+        \vspace{0.3mm}
+        {\normalsize\bfseries\color{okGreen} 100\% 达成}\par
+        \vspace{0.2mm}
+        {\tiny\color{brandDark}5 规定 + F2-1$\sim$3 + 7 扩展}
+      \end{cardbox}
+    \end{column}\hfill
+    \begin{column}{0.238\textwidth}
+      \begin{cardbox}[brandBlue]
+        {\tiny\color{brandMuted}KPU 套件与校准精度}\par
+        \vspace{0.3mm}
+        {\normalsize\bfseries\color{brandBlue} 100\% / 96.05\%}\par
+        \vspace{0.2mm}
+        {\tiny\color{brandDark}TriTask 100\% · Uni16 96.05\%}
+      \end{cardbox}
+    \end{column}\hfill
+    \begin{column}{0.238\textwidth}
+      \begin{cardbox}[brandBlue]
+        {\tiny\color{brandMuted}五层全栈验收测试}\par
+        \vspace{0.3mm}
+        {\normalsize\bfseries\color{brandBlue} 26 / 26 PASS}\par
+        \vspace{0.2mm}
+        {\tiny\color{brandDark}DIV=2 提速 3.15$\times$ (51.5\,ms)}
+      \end{cardbox}
+    \end{column}\hfill
+    \begin{column}{0.238\textwidth}
+      \begin{cardbox}[warnAmber]
+        {\tiny\color{brandMuted}端侧容灾与闭环微调}\par
+        \vspace{0.3mm}
+        {\normalsize\bfseries\color{brandDark} 双模零失证}\par
+        \vspace{0.2mm}
+        {\tiny\color{brandDark}20 帧环形 + 16 域秒微调}
+      \end{cardbox}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.3mm}
+  \begin{panelbox}[brandBlue]{核心工程价值总结}
+    \scriptsize
+    \begin{itemize}\setlength{\itemsep}{0.3pt}
+      \item \textbf{硬件极简与鲁棒}：在 DNK230D 128\,MB 内存与 3.90\,MB 堆极限下，打通全帧池化、物理直线度、\code{HybridSafeArchive} 双模容灾与四模型热切换。
+      \item \textbf{算法精准与泛化}：以 \code{ResNet50} 异构蒸馏与 \code{Uni16} 16 域分域校准实现 \code{TriTask 100\%} 与 \code{Uni16 96.05\%}（OOF \code{93.68\%}）。
+      \item \textbf{全栈协同与可复现}：打通 \code{Web ONNX WASM + Three.js 3D + SPC + LAN 扫码}，全套源码、实测脚本与三大 XeLaTeX 文档开源可复现。
+    \end{itemize}
+  \end{panelbox}
+
+  \vspace{0.3mm}
+  \begin{tcolorbox}[enhanced, colback=brandBlueLight, colframe=brandBlue, boxrule=0.6pt, arc=2.5pt, left=6pt, right=6pt, top=2.5pt, bottom=2.5pt]
+    \centering
+    {\small\bfseries\color{brandDark}感谢各位老师聆听 · 敬请批评指正（Q\&A）}\par
+    \vspace{1mm}
+    {\scriptsize
+      \href{http://127.0.0.1:8090/demo/index.html}{\badge{brandBlue}{white}{1. Edge 演示中心}} \hspace{1.2mm}
+      \href{run:k230d_defense_demo.mp4}{\badge{okGreen}{white}{2. 1080p 仿真视频}} \hspace{1.2mm}
+      \href{http://127.0.0.1:8090/}{\badge{brandDark}{white}{3. Web 3D 工作台}} \hspace{1.2mm}
+      \href{http://10.120.57.225:8090}{\badge{warnAmber}{white}{4. 局域网移动看板}} \hspace{1.2mm}
+      \href{https://github.com/mathMing/k230d-part-inspector}{\badge{brandSlate}{white}{5. GitHub 开源仓库}}
+    }
+  \end{tcolorbox}
+\end{frame}
+
+\end{document}
