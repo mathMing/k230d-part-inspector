@@ -1,0 +1,84 @@
+{
+  "timestamp": "2026-12-10 01:46:37",
+  "version": "v6.0",
+  "url": "http://127.0.0.1:8090/",
+  "viewport": "1440x900",
+  "bundle": "index-VA5tf_6E.js",
+  "http_requests": 23,
+  "http_errors": 0,
+  "console_errors": 0,
+  "page_errors": 0,
+  "builtin_benchmark_20": {
+    "calibration_preset": "标准合格件",
+    "samples": 20,
+    "accuracy_pct": 100.0,
+    "precision_pct": 100.0,
+    "recall_pct": 100.0,
+    "fp_rate_pct": 0.0,
+    "fn_rate_pct": 0.0,
+    "confusion_matrix": {
+      "tp": 12,
+      "tn": 8,
+      "fp": 0,
+      "fn": 0
+    },
+    "avg_ms": 62.2,
+    "perf_meta": "20 样本 · r:0 g:1.7 j:60ms",
+    "v5_baseline_avg_ms": 176.3
+  },
+  "uploaded_batch_8": {
+    "calibration_file": "01_ok_normal.png",
+    "samples": 8,
+    "accuracy_pct": 100.0,
+    "fp_rate_pct": 0.0,
+    "fn_rate_pct": 0.0,
+    "confusion_matrix": {
+      "tp": 4,
+      "tn": 4,
+      "fp": 0,
+      "fn": 0
+    },
+    "avg_ms": 51.5,
+    "perf_meta": "8 样本 · r:0.1 g:3.9 j:40.6ms",
+    "v5_baseline_avg_ms": 162.0,
+    "rows": [
+      {"idx": 1, "file": "01_ok_normal.png", "true_label": "OK", "pred_label": "OK", "match": "PASS", "reason": "PASS", "area_px": 119676, "straightness_px": 0.0, "ms": 63.0},
+      {"idx": 2, "file": "04_ok_dim_25.png", "true_label": "OK", "pred_label": "OK", "match": "PASS", "reason": "PASS", "area_px": 119676, "straightness_px": 0.0, "ms": 51.5},
+      {"idx": 3, "file": "08_ok_bright_25.png", "true_label": "OK", "pred_label": "OK", "match": "PASS", "reason": "PASS", "area_px": 119636, "straightness_px": 0.0, "ms": 51.0},
+      {"idx": 4, "file": "12_ok_retest_1.png", "true_label": "OK", "pred_label": "OK", "match": "PASS", "reason": "PASS", "area_px": 119576, "straightness_px": 2.0, "ms": 43.7},
+      {"idx": 5, "file": "16_ng_missing_corner_0.png", "true_label": "NG", "pred_label": "NG", "match": "PASS", "reason": "DEFECT_LOC", "area_px": 109288, "straightness_px": 0.0, "ms": 56.4},
+      {"idx": 6, "file": "21_ng_broken_edge_0.png", "true_label": "NG", "pred_label": "NG", "match": "PASS", "reason": "DEFECT_LOC", "area_px": 109904, "straightness_px": 0.0, "ms": 37.7},
+      {"idx": 7, "file": "25_ng_size_small_0.png", "true_label": "NG", "pred_label": "NG", "match": "PASS", "reason": "DEFECT_LOC", "area_px": 65980, "straightness_px": 0.0, "ms": 64.1},
+      {"idx": 8, "file": "28_ng_skew_0.png", "true_label": "NG", "pred_label": "NG", "match": "PASS", "reason": "DEFECT_LOC", "area_px": 85576, "straightness_px": 0.0, "ms": 44.6}
+    ]
+  },
+  "web_onnx_wasm": {
+    "model": "part_cls_tritask.onnx",
+    "ng_thresh": 0.65,
+    "mvtec_ok_01": {
+      "ai_pill": "AI_PASS · good (41% / 2361ms)",
+      "verdict": "OK · PASS",
+      "frame_ms": 42.8,
+      "fps": 23.4,
+      "straightness": "0.0px / 0.00mm · 合格"
+    },
+    "mvtec_ng_scratch_01": {
+      "ai_pill": "AI_NG · scratch (91% / 44.3ms)",
+      "verdict": "NG · AI_SCRATCH",
+      "straightness": "6.0px / 0.65mm · 合格",
+      "defect_boxes": 9,
+      "surface_3d_source": "Web ONNX WASM 实时神经热图 (28×28 → 64×48)",
+      "surface_3d_peak": 1.0,
+      "surface_3d_prob_pct": 90.9
+    }
+  },
+  "analytics_spc": {
+    "cp": 1.03,
+    "cpk": 0.83,
+    "nelson_alert": "R1超限(1)"
+  },
+  "lan_qr": {
+    "primary_url": "http://10.120.57.225:8090",
+    "lan_ips": ["10.120.57.225"]
+  }
+}

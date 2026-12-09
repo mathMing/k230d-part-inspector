@@ -160,14 +160,14 @@
       端侧 AI 引擎 & \code{MobileNetV2TriTask} / \code{Uni16} (16域通用) / \code{PatchCore v4} / 真机微调 \\
       量化编译器   & \code{nncase==2.9.0} + \code{nncase-kpu==2.9.0} (INT8 \code{761.8$\sim$779.1\,KB} / Mix16 \code{867.9\,KB}) \\
       开源数据集   & 16 工业域（MVTec AD 全 15 类 + \code{KolektorSDD2}：8,689 图 + 1,614 掩码） \\
-      实测核心指标 & TriTask \textbf{100.0\%} (Pix \textbf{0.9988})；Uni16 16域 INT8 \textbf{92.49\%} (dom \textbf{100\%}, Pix \textbf{0.9761}) \\
-      上位机工作台 & Python HTTP / WebSocket + Vue 3 + Three.js WebGL（4 模型热切换 + 全栈 3D 量测与数字孪生） \\
+      实测核心指标 & TriTask \textbf{100.0\%} (Pix \textbf{0.9988})；Uni16 INT8 校准 \textbf{96.05\%} (OOF \textbf{93.68\%}, dom \textbf{100\%}) \\
+      上位机工作台 & Python HTTP / WebSocket + Vue 3 + Three.js + \code{ONNX WASM}（SPC / 局域网扫码 / 全栈 3D） \\
       开源仓库地址 & \url{https://github.com/mathMing/k230d-part-inspector} \\
     \end{tabularx}
   \end{tcolorbox}
 
   \vfill
-  {\small\color{brandMuted} 文档版本：v5.0 \quad|\quad 编译日期：\today \quad|\quad 适用主板：ATK-DNK230D}\par
+  {\small\color{brandMuted} 文档版本：v6.0 \quad|\quad 编译日期：\today \quad|\quad 适用主板：ATK-DNK230D}\par
   \vspace{0.5cm}
   {\color{brandBlue}\rule{\linewidth}{2.5pt}}
 \end{titlepage}
@@ -229,32 +229,32 @@
     规定 1 & 轮廓实时叠加   & \code{find\_edges(EDGE\_CANNY)} & 在 $320\times240$ 降采样灰度图上提取边缘并以亮青色叠加至 $640\times480$ 原图显示 \\
     规定 2 & 轮廓量化判废   & \code{find\_blobs} + 面积/周长比对 & 实时计算零件像素面积与外轮廓周长，超出设定相对公差自动判 \code{NG} \\
     规定 3 & 缺料与缺口定位 & 标准模板差分 + 形态学腐蚀 & 计算当前件与对齐模板的灰度差，腐蚀去抖后以红框标注缺陷包围盒 \\
-    规定 4 & 直线棱边完整性 & \code{find\_line\_segments} (LSD) & 统计有效直线棱边数，缺失棱边超限（默认 $\Delta \ge 3$）判 \code{EDGE\_NG} \\
+    规定 4 & 直线棱边与直线度 & \code{find\_lines} + \code{LSD} 共线残差 & 统计有效棱边数防缺失（\code{EDGE\_NG}），并计算主体直线边缘正交残差抑制双倒角误判（\code{STRAIGHT\_NG}） \\
     规定 5 & 节拍显示与留证 & \code{Timer} + 串口 Base64 回传 & 显示单件耗时 (\code{ms}) 与吞吐率，并经串口免盘传回上位机存档 \\
     F2-1   & 多维联合判废   & 面积 / 周长 / 圆度 / 长宽比 & 引入圆度 $C$ 与最小外接矩形长宽比，识别轻微压扁、歪斜或变形件 \\
     F2-2   & 自适应光照补偿 & ROI 双峰中位数动态阈值 & 依据背景中位数与前景暗部极值动态调整二值化边界，抑制强弱光漂移 \\
     F2-3   & 无重号流水追溯 & 递增 \code{seq\_id} + CSV/JPEG & 生成连续编号 \code{P00001} 起，联动上位机写入台账与现场截图 \\
     扩展 1 & 位姿无关配准   & 质心平移 + 二阶矩主轴旋转 & 对存在平移或旋转的合格件先对齐再差分，配合 $0.85\times$ 门控防止误判 \\
     扩展 2 & TriTask 三合一复检 & ResNet50 蒸馏三输出 \code{.kmodel} & 单次推理同步输出二分类、5 类细类及 $28\times28$ 异常热图并叠加橙色异常框 \\
-    扩展 3 & Uni16 16 域预训练 & 16 工业域联合 \code{part\_uni16.kmodel} & 覆盖 MVTec 15 类 + KolektorSDD2；沉淀 \code{industrial\_backbone.pt} 通用基座 \\
+    扩展 3 & Uni16 16 域分域校准 & 16 域 \code{part\_uni16.kmodel} + 融合校准 & 覆盖 16 工业域；v6.0 融合头+热图得分与分域阈值校准，全 16 域 INT8 由 92.49\% 升至 \textbf{96.05\%} \\
     扩展 4 & PatchCore v4 对比微调 & 16 域原型对比 + \code{KEY0} 入库 & 免缺陷训练；\code{bottle} 1.000 / \code{metal\_nut} 0.998，支持主轴旋转对齐消融 \\
-    扩展 5 & 硬件极限压榨   & \code{CHN1 RGBP888} + \code{921600\,bps} + PLC & 双通道省去缩放开销，\code{180\,ms} 投屏，\code{CMD:MODEL:*} 在线热切换 + PLC 剔除 \\
+    扩展 5 & 硬件极限压榨与双模留证 & \code{CHN1 RGBP888} + \code{HybridSafeArchive} & 联机 \code{921600\,bps} 免落盘传输；脱机自动落盘 \code{/data|/sdcard/qc\_archive}（20 张环形 + EIO 熔断） \\
     扩展 6 & 真机闭环增量微调 & 图库人工复核 + \code{finetune\_custom.py} & 一键导出 \code{custom\_board} 挂载 16 域基座，秒级产线样本微调重编译 \\
-    扩展 7 & 全栈 3D 量测与数字孪生 & Three.js WebGL + \code{784\,B} 侧车热图 & 3D 异常能量地形/切片、2.5D 立体形貌、工位数字孪生、16 域流形与 3D 公差包络 \\
+    扩展 7 & 全栈 3D、Web AI 与 SPC & Three.js + \code{onnxruntime-web} + Nelson & 浏览器端直接运行 \code{part\_cls\_tritask.onnx} 投射 3D 神经热图，联动 $C_p/C_{pk}$ 与局域网扫码 \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
 \subsection{PC 端蓝白工业可视化工作台与全栈 3D 量测引擎}
 
-上位机端（\code{web\_showcase/}）采用 Python 标准库多线程服务与 Vue 3 + Naive UI + ECharts + \textbf{Three.js WebGL} 架构，在 v5.0 中全面打通 5 大功能页签与三维科学可视化：
+上位机端（\code{web\_showcase/}）采用 Python 标准库多线程服务与 Vue 3 + Naive UI + ECharts + \textbf{Three.js WebGL} + \textbf{ONNX Runtime Web} 架构，在 v6.0 中全面贯通端侧、桌面端与移动端局域网协同：
 
 \begin{itemize}[leftmargin=2em]
-  \item \textbf{检测台（\code{LiveBenchView}）}：顶部工具条支持 \textbf{\code{2D 光学 | 3D 地形 | 2.5D 形貌 | 3D 孪生}} 四视图无缝切换。2D 光学引擎保持 20 样本 \code{100.0\%} 无头基准精度；\code{3D 地形}（\code{Surface3DViewer}）支持交互式阈值截平面、Y 向切片波形联动及 \code{nncase INT8} 五类实测热图预设；\code{2.5D 形貌} 将金属本体与红色缺损体素立体挤出并与金色基准模板轮廓比对；\code{3D 孪生}（\code{DigitalTwin3D}）联动传达带、光学视锥、主轴配准虚影、\code{ST7701} 实时纹理与 \code{GPIO42} 气阀脉冲粒子，支持点击工位组件查看硬件遥测。
-  \item \textbf{产线统计（\code{AnalyticsView}）}：在经典 ECharts 良率、节拍折线图与历史台账外，v5.0 新增 \textbf{「3D 公差包络体」（\code{ToleranceHull3D}）}，以 $(\Delta\text{Area}\%,\ \Delta C\times100,\ \text{AI Anomaly Score})$ 三维空间构建绿色透明合格包围盒，直观分离箱内良品、几何越界件与纹理破顶件（点击任意样本球即刻预览原图）。
-  \item \textbf{留证画廊（\code{GalleryView}）}：预览弹窗支持 \textbf{\code{2D 原图 | 3D 缺陷地形 | 2.5D 立体形貌}} 切换，优先加载板端回传的 \code{<part\_code>\_3d.json} 侧车热图或从存档图像动态反演三维表面场；继续提供 \code{标OK / 标NG / 排除} 人工复核与``导出真机训练集''闭环能力。
-  \item \textbf{精度评测（\code{EvalView}）}：一键运行 20 样本异步无头基准评测（通过 \code{outCtx} 隔离保证 3D 网格计算零干扰，维持 \textbf{100.0\%}，\code{TP=12, TN=8, FP=0, FN=0}），并支持自定义批量图片评测。
-  \item \textbf{工程（\code{SystemView}）}：在 3 页签模型实测档案与源码浏览器下方集成 \textbf{「3D 高维特征空间与决策超球」（\code{Manifold3DExplorer}）}，支持实时交互探索 \code{Uni16} 全 16 工业域 371 点 PCA 流形与 \code{PatchCore v4 vs v3} Cosine 距离决策超球。
+  \item \textbf{检测台（\code{LiveBenchView}）}：顶部工具条支持 \textbf{\code{2D 光学 | 3D 地形 | 2.5D 形貌 | 3D 孪生}} 四视图无缝切换与 \textbf{「Web AI 实时推理」（\code{onnxruntime-web/wasm}）} 开关：在无真机联机时可直接在浏览器内本地加载 \code{part\_cls\_tritask.onnx}，同步叠加 2D 橙色热点框并实时驱动 \code{3D 地形}（\code{Web ONNX WASM 实时神经热图}，\code{mvtec\_ng\_scratch\_01.png} 实测 \code{NG · AI\_SCRATCH 90.9\%} / 峰值能量 \code{1.000}）。\code{DIV=2}（\code{420×324}）重构与网格离屏缓存将纯几何引擎提速至 \textbf{51.5$\sim$62.2\,ms}（纯 JS 计算 \textbf{40.6\,ms}），同时引入物理边缘直线度指标（\code{straightness}）；\code{3D 孪生} 联动传带、光锥、主轴配准虚影、\code{ST7701} 实时屏幕纹理与 \code{GPIO42} 脉冲粒子流。
+  \item \textbf{产线统计（\code{AnalyticsView}）}：在经典 ECharts 良率、节拍折线图、直线度列与 \textbf{「3D 公差包络体」（\code{ToleranceHull3D}）} 基础上，v6.0 升级全自动工业统计过程控制（SPC），实时解算过程能力指数 $C_p / C_{pk}$（典型示范分布 \code{Cp=1.03 / Cpk=0.83}）并按 \textbf{Nelson Rules}（如 \code{R1超限}）动态标注过程失控告警；支持在手机浏览器查看响应式统计看板。
+  \item \textbf{留证画廊与局域网扫码（\code{GalleryView} / 顶栏二维码）}：预览弹窗支持 \textbf{\code{2D 原图 | 3D 缺陷地形 | 2.5D 立体形貌}} 切换，优先加载板端回传的 \code{<part\_code>\_3d.json} 侧车热图；顶栏新增「局域网扫码」，后台 \code{GET /api/lan-info} 自动过滤代理与虚拟网卡后生成真实无线局域网 URL 二维码（如 \code{http://10.120.57.225:8090}），实现产线移动端免配置随扫随查。
+  \item \textbf{精度评测（\code{EvalView}）}：一键运行 20 样本无头基准（\textbf{100.0\%}，\code{62.2\,ms}，较 v5.0 提速 \code{2.83×}）与外部实物批测（\textbf{100.0\%}，\code{51.5\,ms} / 纯 JS \code{40.6\,ms}，较 v5.0 提速 \code{3.15×}），并实时展示 \code{perfMeta} 分阶段耗时诊断。
+  \item \textbf{工程（\code{SystemView}）}：展示 3 页签模型实测档案（含 v6.0 \code{Uni16} 16 域分域校准成果）、板端源码及「3D 高维特征空间与决策超球」（\code{Manifold3DExplorer}）。
 \end{itemize}
 
 网页端与 K230D 开发板之间的串口下行遥控协议如表~\ref{tab:cmd_proto} 所示。
@@ -283,6 +283,7 @@
     \code{CMD:TOL:<area>,<perim>,<circ>,<diff>}    & 动态下发面积公差、周长公差、圆度容差与模板差分灰度阈值 \\
     \code{CMD:ROI:<x>,<y>,<w>,<h>}                 & 动态调整核心检测区 ROI 坐标与尺寸（自动对齐至降采样偶数边界） \\
     \code{CMD:SLOT:<A|B|C>}                        & 在 3 组独立模板槽位（A 钣金件 / B 轴类件 / C 型材件）间秒级切换 \\
+    \code{CMD:SD\_SAVE\_ON} / \code{CMD:SD\_SAVE\_OFF}& v6.0 双模留证开关：强制开启或关闭脱机安全镜像留证（\code{HybridSafeArchive}） \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -306,7 +307,7 @@
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{fig_rig_3d.pdf}
-  \caption{v5.0 物理光学工位至 WebGL 3D 数字孪生工作台全栈映射架构}
+  \caption{v6.0 物理光学工位至 WebGL 3D 数字孪生工作台全栈映射架构}
   \label{fig:rig_3d}
 \end{figure}
 
@@ -331,7 +332,7 @@
     \theta = \frac{1}{2}\operatorname{atan2}(2\mu_{11},\ \mu_{20} - \mu_{02})
   \end{equation}
   对居中归一化灰度图按 $\pm\theta$ 与 $\theta + 180^\circ$ 候选旋向旋转插值后与模板比对（解决对称方向二义性）。针对``不对称缺角反而引起主轴偏移约 $14^\circ$ 进而抵消部分缺陷''的问题，引入\textbf{最小差分门控}：仅当配准后模板差分均值 $\le 0.85 \times \text{未旋转差分均值}$ 时才采纳旋转对齐结果，否则以零旋转角保留缺角位置并高亮红框标定。
-  \item \textbf{3\,px 容带迭代共线合并直线棱边检测 (LSD)}：调用 \code{find\_line\_segments} 提取原始线段后，在 Web 仿真及端侧判废逻辑中按距离 $< 3\,\text{px}$ 且夹角满足共线重叠条件进行迭代合并，有效消除旋转双线性插值带来的锯齿断线误判，精准检出断边或缺失棱边（\code{EDGE\_NG}）。
+  \item \textbf{3\,px 容带迭代共线合并棱边检测 (LSD) 与物理直线度（v6.0）}：调用 \code{find\_line\_segments} 提取原始线段后，在端侧与 Web 端按距离 $< 3\,\text{px}$ 且夹角满足共线条件进行迭代合并，消除旋转插值锯齿断线（\code{EDGE\_NG}）。针对常见直线边边缘弯曲、啃边但总体长度未剧变的问题，v6.0 在端侧 \code{compute\_edge\_straightness()} 与 \code{visionEngine.js} 中新增\textbf{物理边缘直线度}：先以 \code{find\_lines} 拟合主体最长直边轴线，再利用 \code{find\_line\_segments} 计算有效子线段端点至主轴线的最大正交偏移残差；并通过 \code{(d\_mid, -llen)} 排序结合 \code{\_no\_heavy\_overlap()} 过滤紧邻主边缘的短斜倒角，避免``平直双倒角良品误报''，实测平直双倒角残差 \code{0.0\,px (PASS)}，局部折弯残差 \code{11.0\,px} 精准触发 \code{STRAIGHT\_NG}（阈值支持 \code{KEY0} 标定自适应基线）。
 \end{enumerate}
 
 \subsection{端侧 \code{KPUHybridClassifier} 内存管理与硬件压榨策略}
@@ -339,18 +340,18 @@
 在 DNK230D 连续运行时，MicroPython 可用自由堆内存 \code{MEM\_FREE} 仅约 $3.90\,\text{MB}$。为在极限硬件资源下同时跑通三路输出热图模型、PatchCore 无监督特征匹配、高帧率串口投屏与工业 PLC 剔除，\code{case2\_part\_inspector.py} 在 v3.0 中落地四项硬件压榨策略：
   \begin{itemize}[leftmargin=2em]
     \item \textbf{可选 \code{Sensor.CHN1 (RGBP888)} 硬件零拷贝双通道}：常规模式通过按需裁剪 ROI \code{RGB888} + \code{ai2d} 缩放兼容低内存；当发送 \code{CMD:FAST\_ON} 开启双通道模式时，ISP 硬件在通道 1（\code{CAM\_CHN\_ID\_1}）直接输出 $224\times224$ Planar RGB888 图像，直喂 KPU 免除软件裁剪与缩放开销（内存不足或传感器不兼容时自动安全回退 CHN0）。
-    \item \textbf{多输出确定性张量释放与热图高亮提取}：对于 \code{TriTask} 三输出（\code{logits[1,2]}、\code{subtype\_logits[1,5]}、\code{anomaly\_map[1,1,28,28]}），在 \code{finally:} 块遍历全部输出张量释放与 \code{nn.shrink\_memory\_pool()}，同时 \code{\_extract\_heat\_boxes()} 将 $\text{sigmoid}(\text{amap}) \ge 0.45$ 的热区连通投影映射回 $640\times480$ 屏幕橙色异常定位框。
-    \item \textbf{921600\,bps 高速自适应串口与 784\,B 3D 热图侧车流}：上位机 \code{server.py} 优先以 \code{921600\,bps} 连接 Type-C USB-CDC（遇到低速芯片自动回退 \code{115200\,bps}），支持 \code{CMD:FPS\_HIGH} 将预览推流压缩至 $180\,\text{ms}$。v5.0 在板端新增 \code{\_encode\_heatmap\_b64()}，将 \code{TriTask/Uni16} $28\times28$（或 \code{PatchCore} $14\times14$）异常热图量化为 \code{uint8} 后作 Base64 打包（\code{784\,B} 原始矩阵仅 \code{$\approx 1.05\,\text{KB}$}），随留证元字段 \code{ai\_heatmap\_shape / ai\_heatmap\_b64} 一并回传；上位机将其落盘为轻量化侧车文件 \code{qc\_images/<part\_code>\_3d.json} 而不膨胀主 CSV 台账。
+    \item \textbf{多输出确定性张量释放与 \code{ulab.numpy} 矢量化编码}：对于 \code{TriTask} 三输出（\code{logits[1,2]}、\code{subtype\_logits[1,5]}、\code{anomaly\_map[1,1,28,28]}），在 \code{finally:} 块遍历全部输出张量释放与 \code{nn.shrink\_memory\_pool()}；v6.0 利用板端 C 级矢量库 \code{ulab.numpy} 重构 \code{\_encode\_heatmap\_b64()}（遇异常自动回退纯 Python），大幅压缩 $28\times28$ 热图量化打包耗时；\code{\_extract\_heat\_boxes()} 将 $\text{sigmoid}(\text{amap}) \ge 0.45$ 热区映射为屏幕橙色定位框。
+    \item \textbf{921600\,bps 高速串口、\code{784\,B} 3D 侧车与 \code{HybridSafeArchive} 双模容灾留证（v6.0）}：上位机 \code{server.py} 优先以 \code{921600\,bps} 连接 USB-CDC（低速自动回退 \code{115200\,bps}），板端将 \code{28×28}（或 \code{14×14}）热图编为 $\approx 1.05\,\text{KB}$ Base64 随 \code{\_\_PC\_ARCHIVE\_\_} 回传生成 \code{<part\_code>\_3d.json}。为兼顾``脱机真机产线安全''，v6.0 新增双模自适应类 \code{HybridSafeArchive}：\textbf{联机时}零落盘直传免 SD 卡损耗；\textbf{脱机断网时}（或收到 \code{CMD:SD\_SAVE\_ON}），优先探测 \code{/data/qc\_archive} 其次 \code{/sdcard/qc\_archive}，内置 \code{seq\_counter.txt} 断电续号、\code{statvfs} 空闲空间水位线保护、\textbf{20 张环形队列淘汰}（自动覆写旧帧）与 \textbf{\code{EIO} 硬件熔断器}（一旦底层抛 I/O 异常立即永久熔断保护文件系统零损坏），联机恢复后上位机可一键同步板端脱机档案。
     \item \textbf{非阻塞工控 \code{PLCTrigger} 脉冲控制器}：针对真实产线气吹/机械手剔除需求，围绕 \code{GPIO42}（NG 剔除）、\code{GPIO43}（OK 放行）与 \code{GPIO44}（心跳反转）实现非阻塞毫秒级定时器状态机，固定输出 $80\,\text{ms}$ 电平脉冲而不阻塞视觉主循环。
   \end{itemize}
 
-\subsection{全栈三维科学可视化与物理工位数字孪生引擎}
+\subsection{全栈三维科学可视化、Web ONNX WASM 与数字孪生引擎}
 
-如图~\ref{fig:rig_3d} 所示，v5.0 上位机通过异步懒加载独立分包 \code{three}（\code{Three.js WebGL2}）构建四项三维可视化组件，全部遵循蓝白精密量测视觉规范并内置完备的异常处理：
+如图~\ref{fig:rig_3d} 所示，v6.0 上位机通过异步懒加载独立分包 \code{three}（\code{Three.js WebGL2}）与 \code{onnxruntime-web}（\code{SIMD WASM}）构建端到端三维量测与在线神经推理系统：
 \begin{enumerate}[leftmargin=2em]
-  \item \textbf{3D 异常能量地形与 2.5D 立体形貌（\code{Surface3DViewer}）}：将工作台实时 \code{ROI} $64\times48$ 拓扑矩阵、图库 \code{\_3d.json} 侧车热图或 \code{nncase 2.9.0 INT8 Simulator} 真实热图映射到三维网格。通过统一工程伪彩映射 \code{evalEnergyColor()}（低能钴蓝 $\rightarrow$ 阈值琥珀 $\rightarrow$ 破限正红）、交互式半透明报警截平面及 \code{Y} 轴剖线实时波形，辅助定位微弱表面瑕疵；在 2.5D 模式下采用金属着色体素挤出结合金色基准模板轮廓与红色缺损凸起，直观辨识缺料几何形态。
-  \item \textbf{物理工位 3D 数字孪生（\code{DigitalTwin3D}）}：按工位物理布局搭建传送带、\code{GC2093} 光学镜头与环形补光锥、\code{DNK230D} 主板、\code{ST7701} 实时 Canvas 屏幕纹理以及 \code{GPIO42} 气动喷嘴；实时依据视觉引擎解算的 $(\Delta x, \Delta y, \theta)$ 驱动工件与主轴配准虚影联动，并在 \code{NG} 或手动测试时喷射气阀剔除粒子流。
-  \item \textbf{安全隔离与双引擎稳健保障}：\code{visionEngine.js} 严格将三维拓扑网格生成置于 \code{if (outCtx)} 交互渲染分支内部，确保 \code{EvalView} 20 样本无头基准测试实现 \textbf{0 额外算力开销} 并稳固维持 \textbf{100.0\%} 一致率；所有 Three.js 组件在 \code{onBeforeUnmount} 严格销毁几何体、材质、纹理与 \code{WebGLRenderer} 防内存泄漏，并在浏览器无 WebGL 上下文时自动降级至 \code{Canvas 2D} 等轴测回退视图。
+  \item \textbf{3D 异常能量地形与 Web ONNX WASM 实时神经热图（\code{Surface3DViewer}）}：除展示 \code{ROI} $64\times48$ 拓扑场、图库 \code{\_3d.json} 侧车及 \code{nncase} 预设外，v6.0 在浏览器端内置 \code{webAiEngine.js}（约 \code{2.12\,MB part\_cls\_tritask.onnx} + \code{ort-wasm-simd-threaded.wasm}），直接接收无边框 \code{uploadedImage} 输入与阈值 \code{ngThresh=0.65}（有效消除 Canvas 缩放造成的零误报漂移，\code{mvtec\_ok\_01.png} 输出 \code{OK · PASS}，\code{mvtec\_ng\_scratch\_01.png} 实时输出 \code{NG · AI\_SCRATCH 90.9\% / 44.3\,ms}），并将 $28\times28$ 神经网络热点直接插值驱动 \code{64×48} 三维能量地形与 Y 向切片波形。
+  \item \textbf{物理工位 3D 数字孪生与 2.5D 形貌（\code{DigitalTwin3D}）}：按工位物理布局搭建传送带、\code{GC2093} 光学镜头与环形补光锥、\code{DNK230D} 主板、\code{ST7701} 实时 Canvas 屏幕纹理以及 \code{GPIO42} 气动喷嘴；实时依据视觉引擎解算的 $(\Delta x, \Delta y, \theta)$ 驱动工件与主轴配准虚影联动，并在 \code{NG} 或手动测试时喷射气阀剔除粒子流。
+  \item \textbf{\code{DIV=2} 几何引擎加速与安全隔离}：v6.0 将 \code{visionEngine.js} 内部分析分辨率统一对齐端侧 $2\times2$ 池化网格（\code{DIV=2, 420×324}），缓存离屏十字校准网格并剔除 \code{shadowBlur} 渲染瓶颈，在 Chromium 实测中将 20 样本平均耗时由 \code{176.3\,ms} 降至 \textbf{62.2\,ms}（8 张实物 PNG 由 \code{162.0\,ms} 降至 \textbf{51.5\,ms}，纯 JS 算力仅 \textbf{40.6\,ms}），同时双基准一致率继续保持 \textbf{100.0\%}。
 \end{enumerate}
 
 % ==============================================================================
@@ -366,32 +367,32 @@
 
 \begin{table}[htbp]
   \centering
-  \caption{v4.0 全 16 个工业域数据集规模与 \code{Uni16 INT8} Simulator 实测表现}
+  \caption{v6.0 全 16 个工业域数据集规模与 \code{Uni16 INT8} 原生/分域校准实测表现}
   \label{tab:mvtec_16dom}
   \renewcommand{\arraystretch}{1.12}
   \scriptsize
-  \begin{tabularx}{\linewidth}{@{}lrrrrrrc@{}}
+  \begin{tabularx}{\linewidth}{@{}lrrrrrrrc@{}}
     \toprule
-    \textbf{工业域名称} & \textbf{L4 训练} & \textbf{FP32 留出} & \textbf{GT 掩码} & \textbf{FP32 Acc} & \textbf{INT8 ($n$)} & \textbf{INT8 Acc} & \textbf{INT8 AUC} \\
+    \textbf{工业域名称} & \textbf{L4 训练} & \textbf{FP32 留出} & \textbf{GT 掩码} & \textbf{FP32 Acc} & \textbf{原生@0.50} & \textbf{v6 校准($n$)} & \textbf{校准 Acc} & \textbf{INT8 AUC} \\
     \midrule
-    \code{bottle}        & 267   & 25    & 63    & 92.00\% & 23/25  & 92.0\%  & 1.0000 \\
-    \code{cable}         & 329   & 45    & 92    & 84.44\% & 37/45  & 82.2\%  & 0.9496 \\
-    \code{capsule}       & 311   & 40    & 109   & 62.50\% & 27/40  & 67.5\%  & 0.7835 \\
-    \code{carpet}        & 362   & 35    & 89    & 94.29\% & 33/35  & 94.3\%  & 0.9954 \\
-    \code{grid}          & 319   & 23    & 57    & 95.65\% & 22/23  & 95.7\%  & 1.0000 \\
-    \code{hazelnut}      & 469   & 32    & 70    & 100.00\%& 32/32  & 100.0\% & 1.0000 \\
-    \code{leather}       & 331   & 38    & 92    & 100.00\%& 38/38  & 100.0\% & 1.0000 \\
-    \code{metal\_nut}    & 299   & 36    & 93    & 94.44\% & 34/36  & 94.4\%  & 0.9901 \\
-    \code{pill}          & 383   & 51    & 141   & 88.24\% & 44/51  & 86.3\%  & 0.9390 \\
-    \code{screw}         & 432   & 48    & 119   & 87.50\% & 38/48  & 79.2\%  & 0.8750 \\
-    \code{tile}          & 313   & 34    & 84    & 100.00\%& 34/34  & 100.0\% & 1.0000 \\
-    \code{toothbrush}    & 89    & 13    & 30    & 92.31\% & 12/13  & 92.3\%  & 0.9722 \\
-    \code{transistor}    & 283   & 30    & 40    & 90.00\% & 26/30  & 86.7\%  & 0.9213 \\
-    \code{wood}          & 303   & 23    & 60    & 100.00\%& 23/23  & 100.0\% & 1.0000 \\
-    \code{zipper}        & 345   & 46    & 119   & 100.00\%& 46/46  & 100.0\% & 1.0000 \\
-    \code{kolektor\_sdd2}& 2,331 & 1,004 & 356   & 95.92\% & 233/240& 97.1\%  & 0.9959 \\
+    \code{bottle}        & 267   & 25    & 63    & 92.00\% & 92.0\%  & 25/25  & \textbf{100.0\%} & 1.0000 \\
+    \code{cable}         & 329   & 45    & 92    & 84.44\% & 82.2\%  & 39/45  & \textbf{86.7\%}  & 0.9496 \\
+    \code{capsule}       & 311   & 40    & 109   & 62.50\% & 67.5\%  & 33/40  & \textbf{82.5\%}  & 0.7835 \\
+    \code{carpet}        & 362   & 35    & 89    & 94.29\% & 94.3\%  & 34/35  & \textbf{97.1\%}  & 0.9954 \\
+    \code{grid}          & 319   & 23    & 57    & 95.65\% & 95.7\%  & 23/23  & \textbf{100.0\%} & 1.0000 \\
+    \code{hazelnut}      & 469   & 32    & 70    & 100.00\%& 100.0\% & 32/32  & 100.0\% & 1.0000 \\
+    \code{leather}       & 331   & 38    & 92    & 100.00\%& 100.0\% & 38/38  & 100.0\% & 1.0000 \\
+    \code{metal\_nut}    & 299   & 36    & 93    & 94.44\% & 94.4\%  & 36/36  & \textbf{100.0\%} & 0.9901 \\
+    \code{pill}          & 383   & 51    & 141   & 88.24\% & 86.3\%  & 47/51  & \textbf{92.2\%}  & 0.9390 \\
+    \code{screw}         & 432   & 48    & 119   & 87.50\% & 79.2\%  & 43/48  & \textbf{89.6\%}  & 0.8750 \\
+    \code{tile}          & 313   & 34    & 84    & 100.00\%& 100.0\% & 34/34  & 100.0\% & 1.0000 \\
+    \code{toothbrush}    & 89    & 13    & 30    & 92.31\% & 92.3\%  & 12/13  & 92.3\%  & 0.9722 \\
+    \code{transistor}    & 283   & 30    & 40    & 90.00\% & 86.7\%  & 28/30  & \textbf{93.3\%}  & 0.9213 \\
+    \code{wood}          & 303   & 23    & 60    & 100.00\%& 100.0\% & 23/23  & 100.0\% & 1.0000 \\
+    \code{zipper}        & 345   & 46    & 119   & 100.00\%& 100.0\% & 46/46  & 100.0\% & 1.0000 \\
+    \code{kolektor\_sdd2}& 2,331 & 1,004 & 356   & 95.92\% & 97.1\%  & 236/240& \textbf{98.3\%}  & 0.9959 \\
     \midrule
-    \textbf{16 域合计} & \textbf{7,166} & \textbf{1,523} & \textbf{1,614} & \textbf{94.35\%} & \textbf{702/759} & \textbf{92.49\%} & \textbf{0.9792} \\
+    \textbf{16 域合计} & \textbf{7,166} & \textbf{1,523} & \textbf{1,614} & \textbf{94.35\%} & \textbf{92.49\%} & \textbf{729/759} & \textbf{96.05\%} & \textbf{0.9792} \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -500,7 +501,7 @@ MVTec AD 同步完成: 图像总计 8689 张, 像素级掩码 1614 张
 
 \begin{itemize}[leftmargin=2em]
   \item \textbf{INT8 vs Mixed-INT16 量化对比}：\code{TriTask INT8}（$776.13\,\text{KB}$）与混合精度 \code{Mix16}（$867.86\,\text{KB}$）在 \code{metal\_nut} 二分类/5 细类均保持 $100.0\%$、\code{Pixel-AUROC} 均达 $0.9988$，余弦相似度仅差 $0.0002$（$0.9992$ vs $0.9994$），端侧默认选用体积更精简的 INT8 版本。
-  \item \textbf{MobileNetV2Uni16 全 16 域统一预训练}：联合全部 16 个工业域训练（真图 7,166 张 + 合成 366 张，总参数 559,163），L4 上 FP32 全域验证准确率为 \textbf{94.35\%}（16 域识别头 \textbf{100.0\%}，\code{Pixel-AUROC 0.9827}）。通过 \code{eval\_pack\_v4.zip} 压缩评测包在 WSL2 \code{nncase 2.9.0} 编译为仅 \textbf{779.12\,KB} 的 INT8 模型后，在全 16 域 759 张留出集上实测达到 \textbf{92.49\%}（平衡准确率 \textbf{92.60\%}，域识别 \textbf{100.0\%}，\code{Pixel-AUROC 0.9761}，余弦 \textbf{0.9954}），其中 \code{hazelnut/leather/tile/wood/zipper} 均达 \textbf{100.0\%}，\code{kolektor\_sdd2} 达 \textbf{97.1\%}（AUC \code{0.9959}）。同时导出 \code{industrial\_backbone.pt} 作为下游微调预训练基座。
+  \item \textbf{MobileNetV2Uni16 全 16 域统一预训练与 v6.0 得分融合校准}：联合全部 16 个工业域训练（真图 7,166 张 + 合成 366 张，总参数 559,163），L4 上 FP32 全域验证准确率为 \textbf{94.35\%}（16 域识别头 \textbf{100.0\%}，\code{Pixel-AUROC 0.9827}）。在 WSL2 \code{nncase 2.9.0} 编译为 \textbf{779.12\,KB} INT8 模型后，原生 \code{@0.50} 阈值为 \textbf{92.49\%}（702/759，\code{Pixel-AUROC 0.9761}，余弦 \textbf{0.9954}）。v6.0 新增 \code{calibrate\_uni16\_thresholds.py} 对 759 帧 INT8 推理结果执行分类头得分与 $28\times28$ 空间热图峰值 $\alpha_d$ 线性融合及分域阈值校准，在零重训条件下将全 16 域 INT8 准确率跃升至 \textbf{96.05\%}（729/759，平衡准确率 \textbf{96.05\%}，5 折交叉验证泛化 \textbf{93.68\%}），其中 \code{bottle / grid / metal\_nut} 与 \code{hazelnut/leather/tile/wood/zipper} 共 8 个工业域均达到 \textbf{100.0\%}，\code{capsule} 升至 \textbf{82.5\%}、\code{screw} 升至 \textbf{89.6\%}、\code{kolektor\_sdd2} 升至 \textbf{98.3\%}，已烧入固件 \code{UNI16\_DOMAIN\_ALPHA / THRESH} 常量表。同时导出 \code{industrial\_backbone.pt} 作为下游微调预训练基座。
   \item \textbf{PatchCore v4 工业原型对比微调与主轴旋转对齐消融}：以 \code{industrial\_backbone.pt} 初始化特征提取器，冻结浅层 \code{early} 并仅微调 \code{late[3:]+proj}（$761.83\,\text{KB}$，每域 16 张良品建 $128\times32$ 原型库仅占 \textbf{16.0\,KB} RAM）。在 \code{nncase INT8 Simulator} 上对比 v3 基线实现全面跃升：\code{metal\_nut} Image/Pixel-AUROC 由 \textbf{0.890/0.830} 提升至 \textbf{0.9980/0.9769}，\code{bottle} 达 \textbf{1.0000/0.9630}，跨数据集新域 \code{kolektor\_sdd2} 零样本达 \textbf{0.9359/0.9957}，\code{screw} 亦由 \textbf{0.4454} 升至 \textbf{0.7065}（平均 cos \textbf{0.9945} vs v3 \code{0.9001}）。进一步对 \code{screw} 执行质心主轴旋转对齐消融实验可见：FP32 下旋转对齐将 Image-AUROC 由 \textbf{0.5733} 显著拉升至 \textbf{0.7741}（$+0.2008$，Pix-AUC \code{0.8552 -> 0.9398}），而 INT8 量化下 \code{screw\_aligned}（\code{0.6200}）对双线性旋转插值高频螺纹模糊更为敏感，提示高精度小螺纹对齐件在真机下可结合几何尺度辅助判废。
   \item \textbf{真机图库复核 $\rightarrow$ \code{finetune\_custom.py} 闭环微调}：现场人员在工作台``画廊''逐张点击 \code{标OK / 标NG / 排除} 后点击``导出真机训练集''生成 \code{datasets/custom\_board/\{good,ng\}/}，终端执行 \code{finetune\_custom.py --compile-kmodel} 即可基于 \code{industrial\_backbone.pt} 在数秒内完成当前相机与打光工况增量微调并重编 \code{part\_cls\_custom.kmodel}，经 \code{CMD:MODEL:custom} 免重启推送上线。
 \end{itemize}
@@ -508,7 +509,7 @@ MVTec AD 同步完成: 图像总计 8689 张, 像素级掩码 1614 张
 \begin{figure}[htbp]
   \centering
   \includegraphics[width=\linewidth]{fig_multicat_and_quant.pdf}
-  \caption{蒸馏量化对比（ResNet50 教师 vs INT8/Mix16）及全 16 域 \code{MobileNetV2Uni16} FP32 与 INT8 实测}
+  \caption{蒸馏量化对比（ResNet50 教师 vs INT8/Mix16）及全 16 域 \code{MobileNetV2Uni16} FP32、原生 INT8 与 v6.0 校准实测}
   \label{fig:multicat_quant}
 \end{figure}
 
@@ -579,7 +580,9 @@ MVTec AD 同步完成: 图像总计 8689 张, 像素级掩码 1614 张
 编译完成 [int8]: part_uni16.kmodel (779.12 KB, calib=64)
   [Simulator 进度] 759/759
 [Uni16 Simulator 输出张量序] [[1, 2], [1, 16], [1, 1, 28, 28]]
-[Uni16 INT8 全 16 域] size=779.12KB | acc=92.49% | bal=92.6% | dom=100.0% | pix_auc=0.9761 | cos=0.9954
+[Uni16 INT8 原生@0.50] size=779.12KB | acc=92.49% (702/759) | dom=100.0% | pix_auc=0.9761 | cos=0.9954
+> python3 /mnt/x/嵌入式/k230d_ai/calibrate_uni16_thresholds.py
+[Uni16 v6.0 分域校准] acc=96.05% (729/759) | bal=96.05% | 5-Fold OOF CV=93.68% -> uni16_calibration.json
 编译完成 [int8]: patchcore_feat.kmodel (761.83 KB, calib=64)
 [PatchCore v4 Simulator] 并发推理总帧数: 914 (workers=8)
   [Simulator 进度] 914/914

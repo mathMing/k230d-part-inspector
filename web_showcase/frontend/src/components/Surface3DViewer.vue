@@ -258,6 +258,7 @@ const gridH = computed(() => activeGrid.value?.gh || 28);
 
 const activeSourceLabel = computed(() => {
   const src = activeGrid.value?.source;
+  if (src === "onnx_wasm_tritask") return `Web ONNX WASM 实时神经热图 (28×28 → ${gridW.value}×${gridH.value})`;
   if (src === "board_sidecar") return "板端 NPU 真机 28×28 热图侧车流";
   if (src === "nncase_int8") return `nncase 2.9.0 INT8 Simulator (${presetKey.value})`;
   if (src === "archive_reconstruct") return "存档图像反演 3D 表面场 (64×48)";
@@ -273,7 +274,7 @@ const activeStats = computed(() => {
     return {
       maxScore,
       predText: `${g.predLabel} / ${g.predSubtype || ""}${conf}`,
-      isNg: g.predLabel !== "good" && g.predLabel !== "OK",
+      isNg: g.predLabel !== "good" && g.predLabel !== "OK" && g.predLabel !== "AI_PASS",
     };
   }
   return {

@@ -302,7 +302,7 @@ def gen_tritask_heatmaps(out_dir: Path, project_root: Path):
     plt.close(fig)
 
 
-def gen_multicat_and_quant(out_dir: Path, report: dict):
+def gen_multicat_and_quant(out_dir: Path, project_root: Path, report: dict):
     suite = report["suite"]
     t_m = report["teacher_metrics"]
     f_m = report["fp32_metrics"]
@@ -337,29 +337,37 @@ def gen_multicat_and_quant(out_dir: Path, report: dict):
     doms = uni["domains"]
     fp32_sub = uni["fp32_metrics"]["per_subtype"]
     int8_sub = uni["int8_metrics"]["per_subtype"]
+    cal_path = project_root / "k230d_ai" / "out" / "uni16_calibration.json"
+    cal_res = json.loads(cal_path.read_text(encoding="utf-8"))
+    cal_sub = cal_res["per_domain"]
+
     fp32_vals = [fp32_sub[d]["accuracy"] for d in doms]
     int8_vals = [int8_sub[d]["accuracy"] for d in doms]
+    cal_vals = [cal_sub[d]["cal_acc"] for d in doms]
 
     xc = np.arange(len(doms))
-    wc = 0.36
-    ax2.bar(xc - wc/2, fp32_vals, width=wc, color="#3B82F6", edgecolor="#1D4ED8", linewidth=0.6,
-            label=f"L4 FP32 (全16域 n=1523, 均 {uni['fp32_metrics']['accuracy']}%)")
-    ax2.bar(xc + wc/2, int8_vals, width=wc, color="#16A34A", edgecolor="#15803D", linewidth=0.6, hatch="///",
-            label=f"INT8 Simulator ({uni['size_kb']} KB, 全16域 n=759, 均 {uni['int8_metrics']['accuracy']}%)")
-    for idx_d, (vf, vi) in enumerate(zip(fp32_vals, int8_vals)):
-        ax2.text(idx_d, max(vf, vi) + 1.4, f"{vi:.1f}%", ha="center", va="bottom",
-                 fontsize=6.4, color="#15803D", fontweight="bold", rotation=90)
+    wc = 0.27
+    ax2.bar(xc - wc, fp32_vals, width=wc, color="#3B82F6", edgecolor="#1D4ED8", linewidth=0.5,
+            label=f"L4 FP32 (n=1523, 均 {uni['fp32_metrics']['accuracy']}%)")
+    ax2.bar(xc, int8_vals, width=wc, color="#94A3B8", edgecolor="#475569", linewidth=0.5, hatch="///",
+            label=f"INT8 默认@0.50 (n=759, 均 {cal_res['raw_050_acc_pct']}%)")
+    ax2.bar(xc + wc, cal_vals, width=wc, color="#16A34A", edgecolor="#15803D", linewidth=0.6,
+            label=f"v6.0 INT8 分域校准 (均 {cal_res['calibrated_acc_pct']}% / OOF {cal_res['cv5_oof_acc_pct']}%)")
+    for idx_d, (vf, vi, vc) in enumerate(zip(fp32_vals, int8_vals, cal_vals)):
+        ax2.text(idx_d, max(vf, vi, vc) + 1.4, f"{vc:.1f}%", ha="center", va="bottom",
+                 fontsize=6.2, color="#15803D", fontweight="bold", rotation=90)
 
     short_labels = ["kol_sdd2" if d == "kolektor_sdd2" else d for d in doms]
-    ax2.set_title("(b) 16 域通用模型 MobileNetV2Uni16 分域 FP32 与 INT8 实测")
+    ax2.set_title("(b) 16 域通用模型 Uni16 分域 FP32、INT8 原生与 v6.0 校准对比")
     ax2.set_xticks(xc)
     ax2.set_xticklabels(short_labels, fontsize=7.5, rotation=38, ha="right")
     ax2.set_ylabel("留出集准确率 (%)")
-    ax2.set_ylim(0, 136)
+    ax2.set_ylim(0, 140)
     ax2.grid(axis="y", alpha=0.65)
-    ax2.legend(loc="upper center", ncol=1, fontsize=7.4, frameon=True, edgecolor="#CBD5E1")
+    ax2.legend(loc="upper center", ncol=1, fontsize=7.2, frameon=True, edgecolor="#CBD5E1")
 
     fig.savefig(out_dir / "fig_multicat_and_quant.pdf")
+    fig.savefig(out_dir / "fig_multicat_and_quant.png", dpi=260, bbox_inches="tight", pad_inches=0.08)
     plt.close(fig)
 
 
@@ -562,7 +570,7 @@ def main():
     gen_ablation_subtypes(fig_dir, report)
     gen_model_budget_cm(fig_dir, project_root, report)
     gen_tritask_heatmaps(fig_dir, project_root)
-    gen_multicat_and_quant(fig_dir, report)
+    gen_multicat_and_quant(fig_dir, project_root, report)
     gen_patchcore_zeroshot(fig_dir, report)
     gen_3d_heatmaps(fig_dir, project_root)
     gen_3d_manifold(fig_dir, project_root)

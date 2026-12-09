@@ -16,11 +16,16 @@ import json
 import mimetypes
 import os
 import shutil
+import socket
 import struct
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
+
+mimetypes.add_type("application/wasm", ".wasm")
+mimetypes.add_type("application/octet-stream", ".onnx")
+mimetypes.add_type("text/javascript", ".mjs")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DIST_DIR = os.path.join(BASE_DIR, "dist")
@@ -37,7 +42,7 @@ CSV_HEADERS = [
     "area", "perim", "circularity", "aspect", "seg_cnt",
     "defects", "cycle_ms", "image_file", "source",
     "pose_dx", "pose_dy", "pose_deg", "ai_label", "ai_conf",
-    "ai_subtype", "anomaly_score", "ai_mode", "human_label"
+    "ai_subtype", "anomaly_score", "ai_mode", "human_label", "straightness"
 ]
 
 ARCHIVE_LOCK = threading.Lock()
@@ -139,6 +144,8 @@ def ensure_storage():
                     merged_row["anomaly_score"] = "0.0"
                 if not merged_row["ai_mode"]:
                     merged_row["ai_mode"] = "tritask"
+                if not merged_row["straightness"]:
+                    merged_row["straightness"] = "0.0"
                 writer.writerow([merged_row[h] for h in CSV_HEADERS])
 
 
@@ -196,22 +203,22 @@ def _make_svg_snapshot(part_code, status, reason, defect_box=None, seg_cnt=6):
 def seed_initial_demo_data():
     """初始化 6 条示范流水数据，确保首次打开即呈现完整图表、3D 联合公差包络与留证画廊。"""
     samples = [
-        (1, "P00001", "2026-12-03 14:20:11", "OK", "PASS", 31820, 742, 0.726, 1.27, 8, 0, 38.4, None, "AI_PASS", "good", 0.06),
-        (2, "P00002", "2026-12-03 14:20:45", "NG", "DEFECT_LOC", 28940, 788, 0.585, 1.28, 7, 1, 41.2, (240, 110, 56, 56), "AI_NG", "bent", 0.84),
-        (3, "P00003", "2026-12-03 14:21:18", "OK", "PASS", 31650, 738, 0.730, 1.28, 8, 0, 37.9, None, "AI_PASS", "good", 0.11),
-        (4, "P00004", "2026-12-03 14:22:03", "NG", "EDGE_NG", 31120, 765, 0.668, 1.29, 5, 0, 42.6, None, "AI_NG", "scratch", 0.89),
-        (5, "P00005", "2026-12-03 14:22:39", "NG", "AREA_NG", 19450, 564, 0.768, 1.26, 8, 0, 39.1, None, "GEO_ONLY", "", 0.21),
-        (6, "P00006", "2026-12-03 14:23:12", "OK", "PASS", 31910, 745, 0.722, 1.27, 8, 0, 36.8, None, "AI_PASS", "good", 0.14),
+        (1, "P00001", "2026-12-03 14:20:11", "OK", "PASS", 31820, 742, 0.726, 1.27, 8, 0, 38.4, None, "AI_PASS", "good", 0.06, 1.4),
+        (2, "P00002", "2026-12-03 14:20:45", "NG", "DEFECT_LOC", 28940, 788, 0.585, 1.28, 7, 1, 41.2, (240, 110, 56, 56), "AI_NG", "bent", 0.84, 4.8),
+        (3, "P00003", "2026-12-03 14:21:18", "OK", "PASS", 31650, 738, 0.730, 1.28, 8, 0, 37.9, None, "AI_PASS", "good", 0.11, 1.6),
+        (4, "P00004", "2026-12-03 14:22:03", "NG", "EDGE_NG", 31120, 765, 0.668, 1.29, 5, 0, 42.6, None, "AI_NG", "scratch", 0.89, 9.6),
+        (5, "P00005", "2026-12-03 14:22:39", "NG", "AREA_NG", 19450, 564, 0.768, 1.26, 8, 0, 39.1, None, "GEO_ONLY", "", 0.21, 2.1),
+        (6, "P00006", "2026-12-03 14:23:12", "OK", "PASS", 31910, 745, 0.722, 1.27, 8, 0, 36.8, None, "AI_PASS", "good", 0.14, 1.3),
     ]
     with open(CSV_PATH, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(CSV_HEADERS)
-        for sid, code, ts, st, rsn, area, perim, circ, asp, segs, defs, cyc, dbox, ai_lbl, ai_sub, asc in samples:
+        for sid, code, ts, st, rsn, area, perim, circ, asp, segs, defs, cyc, dbox, ai_lbl, ai_sub, asc, str_px in samples:
             img_name = f"{code}_{st}.svg"
             svg_content = _make_svg_snapshot(code, st, rsn, dbox, segs)
             with open(os.path.join(IMAGES_DIR, img_name), "w", encoding="utf-8") as imgf:
                 imgf.write(svg_content)
-            writer.writerow([sid, code, ts, st, rsn, area, perim, circ, asp, segs, defs, cyc, img_name, "demo", 0, 0, 0.0, ai_lbl, round(1.0 - asc if st == "OK" else asc, 3), ai_sub, asc, "tritask", ""])
+            writer.writerow([sid, code, ts, st, rsn, area, perim, circ, asp, segs, defs, cyc, img_name, "demo", 0, 0, 0.0, ai_lbl, round(1.0 - asc if st == "OK" else asc, 3), ai_sub, asc, "tritask", "", str_px])
 
 
 def read_records():
@@ -258,6 +265,7 @@ def read_records():
                         "anomaly_score": float(row.get("anomaly_score") or 0.0),
                         "ai_mode": row.get("ai_mode") or "tritask",
                         "human_label": row.get("human_label") or "",
+                        "straightness": float(row.get("straightness") or 0.0),
                     })
                 except ValueError:
                     continue
@@ -320,6 +328,7 @@ def append_archive_record(payload):
             "anomaly_score": round(float(payload.get("anomaly_score", 0.0) or 0.0), 4),
             "ai_mode": str(payload.get("ai_mode", "tritask") or "tritask")[:16],
             "human_label": str(payload.get("human_label", "") or "")[:16],
+            "straightness": round(float(payload.get("straightness", 0.0) or 0.0), 2),
         }
 
         with open(CSV_PATH, "a", newline="", encoding="utf-8") as f:
@@ -481,7 +490,7 @@ def sync_from_k230d_board(port="COM9"):
 
         probe_cmd = (
             "import uos, ujson; "
-            "dirs = ['/sdcard/qc_box_v3', '/data/qc_box_v3', '/sdcard/qc_case2']; "
+            "dirs = ['/data/qc_archive', '/sdcard/qc_archive', '/sdcard/qc_box_v3', '/data/qc_box_v3', '/sdcard/qc_case2']; "
             "hit = [d for d in dirs if d.split('/')[-1] in uos.listdir('/' + d.split('/')[1])]; "
             "print('__SYNC_DIR__:' + ujson.dumps(hit))\r\n"
         )
@@ -576,12 +585,33 @@ def sync_from_k230d_board(port="COM9"):
                     st = r.get("status", "OK")
                     orig_img = f"{code}_{st}.jpg"
                     local_img = ("k230d_" + orig_img) if orig_img in downloaded_imgs else ""
-                    writer.writerow([
-                        r.get("seq_id", 0), code, f"板端tick {r.get('tick_ms', '')}",
-                        st, r.get("reason", ""), r.get("area", 0), r.get("perim", 0),
-                        r.get("circularity", 0), r.get("aspect", 0), r.get("seg_cnt", 0),
-                        r.get("defects", 0), r.get("cycle_ms", 0), local_img, "k230d"
-                    ])
+                    row_out = {
+                        "seq_id": r.get("seq_id", 0),
+                        "part_code": code,
+                        "timestamp": f"板端tick {r.get('tick_ms', '')}",
+                        "status": st,
+                        "reason": r.get("reason", ""),
+                        "area": r.get("area", 0),
+                        "perim": r.get("perim", 0),
+                        "circularity": r.get("circularity", 0),
+                        "aspect": r.get("aspect", 0),
+                        "seg_cnt": r.get("seg_cnt", 0),
+                        "defects": r.get("defects", 0),
+                        "cycle_ms": r.get("cycle_ms", 0),
+                        "image_file": local_img,
+                        "source": "k230d",
+                        "pose_dx": r.get("pose_dx", 0),
+                        "pose_dy": r.get("pose_dy", 0),
+                        "pose_deg": r.get("pose_deg", 0.0),
+                        "ai_label": r.get("ai_label", "GEO_ONLY") or "GEO_ONLY",
+                        "ai_conf": r.get("ai_conf", 0.0),
+                        "ai_subtype": r.get("ai_subtype", ""),
+                        "anomaly_score": r.get("anomaly_score", 0.0),
+                        "ai_mode": r.get("ai_mode", "tritask") or "tritask",
+                        "human_label": r.get("human_label", ""),
+                        "straightness": r.get("straightness", 0.0),
+                    }
+                    writer.writerow([row_out[h] for h in CSV_HEADERS])
 
         return {
             "ok": True,
@@ -778,6 +808,7 @@ class BoardStreamReceiver:
                 "ai_mode": meta.get("ai_mode", "tritask"),
                 "ai_heatmap_shape": meta.get("ai_heatmap_shape", []),
                 "ai_heatmap_b64": meta.get("ai_heatmap_b64", ""),
+                "straightness": meta.get("straightness", 0.0),
             })
             with self.lock:
                 self.rx_count += 1
@@ -805,6 +836,78 @@ class BoardStreamReceiver:
 STREAM_RECEIVER = BoardStreamReceiver()
 
 
+def get_lan_info(port=8090):
+    """发现本机真实局域网 / ZeroTier / 回环 IPv4 地址（智能过滤 Clash/VMware/Hyper-V 虚拟网卡）。"""
+    import subprocess
+
+    entries = []
+    seen = set()
+
+    def _classify(ip, adapter_name=""):
+        low = adapter_name.lower()
+        if ip.startswith("127.") or ip.startswith("169.254.") or ip.startswith("198.18.") or ip.startswith("198.19.") or ip == "0.0.0.0":
+            return None
+        if any(k in low for k in ("meta", "clash", "tailscale", "vmware", "vmnet", "virtualbox", "vethernet", "hyper-v", "wsl", "loopback")):
+            return None
+        if ip.startswith("10.49.") or "zerotier" in low:
+            return (1, "vpn", "异地组网 / ZeroTier", ip)
+        if any(k in low for k in ("wlan", "wi-fi", "wifi", "wireless", "以太网", "ethernet")):
+            return (0, "lan", "校园网 / Wi-Fi 局域网", ip)
+        if ip.startswith("192.168.") or ip.startswith("10."):
+            return (0, "lan", "校园网 / Wi-Fi 局域网", ip)
+        return (2, "vnet", "其他网络接口", ip)
+
+    # Windows 下优先通过 ipconfig 解析精确网卡名称，彻底避开 VMware VMnet / Clash Meta 虚拟地址
+    if os.name == "nt":
+        try:
+            out = subprocess.check_output(["ipconfig"], timeout=3, stderr=subprocess.DEVNULL)
+            text = ""
+            for enc in ("utf-8", "gbk", "cp936", "latin1"):
+                try:
+                    text = out.decode(enc)
+                    break
+                except Exception:
+                    pass
+            cur_adapter = ""
+            for line in text.splitlines():
+                s = line.strip()
+                if line and not line[0].isspace() and s.endswith(":"):
+                    cur_adapter = s[:-1]
+                elif ("IPv4" in s or "IP Address" in s) and ":" in s:
+                    ip = s.split(":", 1)[1].strip().split("(")[0].strip()
+                    item = _classify(ip, cur_adapter)
+                    if item and ip not in seen:
+                        seen.add(ip)
+                        entries.append(item)
+        except Exception:
+            pass
+
+    if not entries:
+        try:
+            for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+                ip = info[4][0]
+                item = _classify(ip, "")
+                if item and ip not in seen:
+                    seen.add(ip)
+                    entries.append(item)
+        except Exception:
+            pass
+
+    entries.sort(key=lambda t: t[0])
+    urls = [{"label": lbl, "kind": kind, "ip": ip, "url": f"http://{ip}:{port}"} for _, kind, lbl, ip in entries]
+    primary_url = urls[0]["url"] if urls else f"http://127.0.0.1:{port}"
+    urls.append({"label": "本机回环", "kind": "local", "ip": "127.0.0.1", "url": f"http://127.0.0.1:{port}"})
+
+    return {
+        "ok": True,
+        "port": port,
+        "hostname": socket.gethostname(),
+        "primary_url": primary_url,
+        "urls": urls,
+        "firewall_hint": "若手机端浏览器访问超时，请在 Windows 防火墙高级设置中放行 TCP 8090 入站规则。",
+    }
+
+
 class ShowcaseHandler(SimpleHTTPRequestHandler):
     def end_headers(self):
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
@@ -817,7 +920,14 @@ class ShowcaseHandler(SimpleHTTPRequestHandler):
             return os.path.join(IMAGES_DIR, fname)
         rel = parsed.lstrip("/") or "index.html"
         static_root = DIST_DIR if os.path.isfile(os.path.join(DIST_DIR, "index.html")) else BASE_DIR
-        return os.path.join(static_root, rel)
+        target = os.path.join(static_root, rel)
+        if parsed.startswith("/ort/") and not os.path.isfile(target):
+            ort_fallback = os.path.join(
+                BASE_DIR, "frontend", "node_modules", "onnxruntime-web", "dist", os.path.basename(parsed)
+            )
+            if os.path.isfile(ort_fallback):
+                return ort_fallback
+        return target
 
     def _send_json(self, data, status=200):
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -904,6 +1014,9 @@ class ShowcaseHandler(SimpleHTTPRequestHandler):
         if parsed == "/api/records":
             records = read_records()
             return self._send_json({"ok": True, "records": records})
+
+        if parsed == "/api/lan-info":
+            return self._send_json(get_lan_info(port=8090))
 
         if parsed == "/api/stream-status":
             return self._send_json(STREAM_RECEIVER.get_status())

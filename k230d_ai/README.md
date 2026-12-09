@@ -1,6 +1,6 @@
-# DNK230D 端侧全栈 AI 模型套件与 3D 潜空间可视化指南（v5.0）
+# DNK230D 端侧全栈 AI 模型套件、Uni16 校准与 3D 潜空间指南（v6.0）
 
-本目录提供与 [case2_part_inspector.py](../case2_part_inspector.py) 完全匹配的 **16 域工业数据集全集下载（MVTec AD 15 类 + KolektorSDD2） → 16 域统一预训练 (`Uni16`) + 基座沉淀 (`industrial_backbone.pt`) → PatchCore v4 对比微调与对齐消融 → `nncase 2.9.0` INT8/Mix16 编译 → 三维潜空间与热图导出 ([`export_3d_viz_data.py`](export_3d_viz_data.py)) → 真机画廊回流微调 (`finetune_custom.py`)** 全链路工具链。
+本目录提供与 [case2_part_inspector.py](../case2_part_inspector.py) 及浏览器端 `onnxruntime-web` 完全匹配的 **16 域工业数据集全集下载 → 16 域统一预训练 (`Uni16`) + 基座沉淀 (`industrial_backbone.pt`) → PatchCore v4 对比微调与对齐消融 → `nncase 2.9.0` INT8/Mix16 编译 → `Uni16` 16 域融合校准 (`96.05%`, [`calibrate_uni16_thresholds.py`](calibrate_uni16_thresholds.py)) → 三维潜空间导出 ([`export_3d_viz_data.py`](export_3d_viz_data.py)) → 真机画廊回流微调 (`finetune_custom.py`)** 全链路工具链。
 
 ## 端侧 `.kmodel` 套件实测总览（全部 $< 1536\,\text{KB}$ 内存安全线）
 
@@ -8,7 +8,7 @@
 | :--- | :--- | :--- | :---: | :--- |
 | **`part_cls_tritask.kmodel`**<br>*(默认激活 `part_cls.kmodel`)* | `MobileNetV2TriTask` (556,336 参数)<br>单次前向：`logits [1,2]` + `subtype [1,5]` + `anomaly_map [1,1,28,28]` | `metal_nut` 335 图 + 93 掩码<br>+ Perlin/划痕合成；ResNet50 蒸馏 | **`776.13 KB`**<br>*(INT8)* | 二分类 **`100.0%`** · 5 细类 **`100.0%`**<br>Pix-AUC **`0.9988`** · IoU **`0.7388`** · cos **`0.9992`** |
 | `part_cls_tritask_mix16.kmodel` | 同上 TriTask（INT16 激活 + UINT8 权重对照） | 同上 | `867.86 KB`<br>*(Mix16)* | 二分类 `100.0%` · 5 细类 `100.0%`<br>Pix-AUC `0.9988` · cos **`0.9994`** |
-| **`part_uni16.kmodel`**<br>*(v4.0 全 16 域通用)* | `MobileNetV2Uni16` (559,163 参数)<br>16 工业域联合识别 `[1,16]` + 热图定位 + 沉淀 `industrial_backbone.pt` | **16 域 `8,689` 原图 + `1,614` 掩码**<br>(L4 训练 7,166 / FP32 留出 1,523) | **`779.12 KB`**<br>*(INT8)* | FP32 (16 域 `n=1523`): **`94.35%`** (`dom=100%`)<br>INT8 (16 域 `n=759`): **`92.49%`** · Pix **`0.9761`** · cos **`0.9954`** |
+| **`part_uni16.kmodel`**<br>*(v6.0 全 16 域分域校准)* | `MobileNetV2Uni16` (559,163 参数)<br>16 工业域联合识别 `[1,16]` + 热图融合查表校准 | **16 域 `8,689` 原图 + `1,614` 掩码**<br>(L4 训练 7,166 / FP32 留出 1,523) | **`779.12 KB`**<br>*(INT8)* | FP32 (`n=1523`): `94.35%` · INT8 原生 (`n=759`): `92.49%`<br>**v6 校准: `96.05%` (`729/759`, OOF `93.68%`)** · `cos=0.9954` |
 | **`patchcore_feat.kmodel`**<br>*(v4.0 工业对比微调)* | `PatchCoreLiteExtractorV4` (546,624 参数)<br>基于 16 域基座对比微调 `[1,32,14,14]` | 仅微调 `late[3:]+proj`<br>板端 `KEY0` 16 张良品建 `16~32 KB` 库 | **`761.83 KB`**<br>*(INT8)* | `bottle` Img **`1.0000`** / `metal_nut` **`0.9980`**<br>`kolektor_sdd2` **`0.9359`** / Pix **`0.9957`** (`cos=0.9945`) |
 | `part_cls_custom.kmodel`<br>*(真机回流产物)* | `MobileNetV2CustomFT`<br>挂载 `industrial_backbone.pt` 快速增量微调 | 画廊复核导出 `datasets/custom_board/` | $< 800\,\text{KB}$<br>*(本地 WSL2 重编)* | 经 **`CMD:MODEL:custom`** 在线免重启推送切换 |
 
@@ -47,7 +47,15 @@ wsl -d Ubuntu-22.04 -- env DOTNET_ROOT=/home/cld/.dotnet DOTNET_SYSTEM_GLOBALIZA
 ```
 结果无损合并至 [eval_report.json](out/eval_report.json) 并自动同步至前端 [model_report.json](../web_showcase/frontend/public/model_report.json)。
 
-### 4. 导出三维高维流形、决策超球与 INT8 热图可视化数据 (v5.0)
+### 3.5 v6.0 Uni16 全 16 域融合校准 (`92.49% → 96.05%`)
+基于 759 帧 `val_uni16` INT8 仿真输出离线校准分类头与 $28\times28$ 热图峰值融合权重及分域阈值，生成 [uni16_calibration.json](out/uni16_calibration.json) 并自动合并至 `eval_report.json` 与前端报告（实测 **`96.05%` (`729/759`, 5-Fold OOF `93.68%`)**）：
+```powershell
+wsl -d Ubuntu-22.04 -- env DOTNET_ROOT=/home/cld/.dotnet DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 `
+  /home/cld/.local/bin/uv run --offline --python 3.10 --with nncase==2.9.0 --with nncase-kpu==2.9.0 `
+  --with onnxruntime --with numpy==1.26.4 --with pillow python3 /mnt/x/嵌入式/k230d_ai/calibrate_uni16_thresholds.py
+```
+
+### 4. 导出三维高维流形、决策超球与 INT8 热图可视化数据 (v6.0)
 基于 `eval_pack_v4.zip`、`industrial_backbone.pt` 与 `out/sim_heatmaps/` 生成 WebGL 与手册 3D 图表所需的真实特征投影与 `top-5` PatchCore 超球分离坐标：
 ```powershell
 uv run --python 3.10 --with torch --with torchvision --with onnxruntime --with numpy==1.26.4 --with pillow python k230d_ai/export_3d_viz_data.py

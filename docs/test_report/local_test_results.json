@@ -1,0 +1,257 @@
+{
+  "timestamp": "2026-12-10 00:59:44",
+  "python_version": "3.10.20",
+  "total_cases": 15,
+  "passed_cases": 15,
+  "failed_cases": 0,
+  "total_elapsed_ms": 19326.63,
+  "endpoint_latencies_ms": {
+    "GET / (index.html)": 13.88,
+    "GET /embeddings_3d.json": 3.01,
+    "GET /sim_heatmaps_3d.json": 1.85,
+    "POST /api/reset-demo": 9.87,
+    "GET /api/records": 27.27,
+    "GET /api/model-info": 3.56,
+    "GET /api/board-code": 26.97,
+    "POST /api/archive (+3D)": 22.94,
+    "GET /qc_images/*_3d.json": 4.35,
+    "POST /api/review-record": 16.11,
+    "GET /api/export-csv": 24.22,
+    "POST /api/export-dataset": 49.97,
+    "GET /api/ports": 174.18,
+    "POST /api/remote-cmd": 1.88,
+    "GET /api/lan-info": 118.67,
+    "GET /models/*.onnx": 13.65,
+    "GET /ort/*.wasm": 99.67,
+    "WS /ws (ping-pong)": 0.25
+  },
+  "cases": [
+    {
+      "id": "TC-FW-01",
+      "layer": "Layer 1: 端侧固件与静态审计",
+      "name": "核心 Python/MicroPython 源码编译与 AST 内存安全审计",
+      "passed": true,
+      "elapsed_ms": 73.56,
+      "detail": "6 个核心模块 py_compile 零错误；板端源码 1937 行，含 HybridSafeArchive 与确定性 GC 保护",
+      "metrics": {
+        "compiled_files": 6,
+        "firmware_lines": 1937
+      }
+    },
+    {
+      "id": "TC-FW-02",
+      "layer": "Layer 1: 端侧固件与静态审计",
+      "name": "KPU 热图 Base64 量化编码、连通域投影与 PLCTrigger 状态机单测",
+      "passed": true,
+      "elapsed_ms": 267.64,
+      "detail": "28x28->784B (1048 chars) & 14x14->196B 零越界；热区框 (192, 188, 84, 60)；GPIO42 脉冲 80ms 非阻塞复位正常",
+      "metrics": {
+        "b64_28_chars": 1048,
+        "decoded_bytes_28": 784,
+        "heat_box": [
+          192,
+          188,
+          84,
+          60
+        ]
+      }
+    },
+    {
+      "id": "TC-FW-04",
+      "layer": "Layer 1: 端侧固件与静态审计",
+      "name": "HybridSafeArchive 双模自适应留证、20张环形淘汰、断电续号与 EIO 熔断器",
+      "passed": true,
+      "elapsed_ms": 261.85,
+      "detail": "联机零落盘通过；脱机25连拍环形锁定 20 张(P00006..P00025)；重启续号=27；EIO瞬时熔断无崩溃",
+      "metrics": {
+        "ring_kept": 20,
+        "reboot_seq_id": 27,
+        "eio_broken": true
+      }
+    },
+    {
+      "id": "TC-FW-05",
+      "layer": "Layer 1: 端侧固件与静态审计",
+      "name": "物理边缘直线度算子 (find_lines+LSD 抗双倒角误报) 与 STRAIGHT_NG 判定",
+      "passed": true,
+      "elapsed_ms": 0.13,
+      "detail": "平直双倒角残差=0.0px->PASS；折弯/啃边残差=11.0px->STRAIGHT_NG",
+      "metrics": {
+        "flat_err_px": 0.0,
+        "bent_err_px": 11.0
+      }
+    },
+    {
+      "id": "TC-FW-03",
+      "layer": "Layer 1: 端侧固件与静态审计",
+      "name": "串口 __PC_ARCHIVE__ 协议帧解包与 _3d.json 侧车落盘回环",
+      "passed": true,
+      "elapsed_ms": 176.02,
+      "detail": "帧长 2371 B 无损解包 -> P00007 (scratch, score=0.945)",
+      "metrics": {
+        "wire_bytes": 2371,
+        "heatmap_3d_url": "/qc_images/P00007_3d.json"
+      }
+    },
+    {
+      "id": "TC-API-01",
+      "layer": "Layer 2: REST API 与 WebSocket 网关",
+      "name": "前端静态构建包与 3D 流形/INT8 热图 JSON 资源校验",
+      "passed": true,
+      "elapsed_ms": 22.72,
+      "detail": "index.html (13.88ms), embeddings_3d (371 pts, 3.01ms), sim_heatmaps_3d (5 类, 1.85ms)",
+      "metrics": {
+        "ms_index": 13.88,
+        "ms_embeddings": 3.01,
+        "ms_heatmaps": 1.85
+      }
+    },
+    {
+      "id": "TC-API-02",
+      "layer": "Layer 2: REST API 与 WebSocket 网关",
+      "name": "示范数据初始化 (/api/reset-demo) 与台账读取 (/api/records)",
+      "passed": true,
+      "elapsed_ms": 37.28,
+      "detail": "成功初始化 6 条示范记录 (reset 9.87ms, read 27.27ms)",
+      "metrics": {
+        "records_count": 6,
+        "ms_reset": 9.87,
+        "ms_records": 27.27
+      }
+    },
+    {
+      "id": "TC-API-03",
+      "layer": "Layer 2: REST API 与 WebSocket 网关",
+      "name": "端侧模型实测档案 (/api/model-info) 与板端源码镜像 (/api/board-code)",
+      "passed": true,
+      "elapsed_ms": 31.36,
+      "detail": "检出 7 个 .kmodel 均 <1536KB (model-info 3.56ms, board-code 26.97ms)",
+      "metrics": {
+        "kmodel_count": 7,
+        "ms_model_info": 3.56,
+        "ms_board_code": 26.97
+      }
+    },
+    {
+      "id": "TC-API-04",
+      "layer": "Layer 2: REST API 与 WebSocket 网关",
+      "name": "编号存档 (/api/archive) 与 28x28 _3d.json 侧车热图读写",
+      "passed": true,
+      "elapsed_ms": 27.89,
+      "detail": "生成 P00007 并验证 /qc_images/P00007_3d.json 200 OK (archive 22.94ms, sidecar 4.35ms)",
+      "metrics": {
+        "part_code": "P00007",
+        "ms_archive": 22.94,
+        "ms_sidecar": 4.35
+      }
+    },
+    {
+      "id": "TC-API-05",
+      "layer": "Layer 2: REST API 与 WebSocket 网关",
+      "name": "人工复核持久化 (/api/review-record) 与 UTF-8 BOM CSV 导出",
+      "passed": true,
+      "elapsed_ms": 40.46,
+      "detail": "seq_id=7 标NG 持久化成功，CSV 含 BOM 头 (1151 B, 24.22ms)",
+      "metrics": {
+        "csv_bytes": 1151,
+        "ms_review": 16.11,
+        "ms_csv": 24.22
+      }
+    },
+    {
+      "id": "TC-API-06",
+      "layer": "Layer 2: REST API 与 WebSocket 网关",
+      "name": "画廊复核样本导出真机微调目录 (/api/export-dataset)",
+      "passed": true,
+      "elapsed_ms": 50.03,
+      "detail": "已导出真机微调集: 良品 0 张 + 缺陷 1 张 (过滤 6 条) (49.97ms)",
+      "metrics": {
+        "good_count": 0,
+        "ng_count": 1,
+        "ms_export": 49.97
+      }
+    },
+    {
+      "id": "TC-API-07",
+      "layer": "Layer 2: REST API 与 WebSocket 网关",
+      "name": "未连接硬件时串口枚举、远程指令拦截与无效 COM99 容错保护",
+      "passed": true,
+      "elapsed_ms": 180.95,
+      "detail": "枚举 6 个串口；离线指令与 COM99 均安全返回 ok=False 提示无崩溃",
+      "metrics": {
+        "detected_ports": [
+          "COM3",
+          "COM4",
+          "COM5",
+          "COM6",
+          "COM7",
+          "COM8"
+        ],
+        "ms_ports": 174.18
+      }
+    },
+    {
+      "id": "TC-API-08",
+      "layer": "Layer 2: REST API 与 WebSocket 网关",
+      "name": "局域网地址发现 (/api/lan-info) 与浏览器 ONNX/WASM 静态托管",
+      "passed": true,
+      "elapsed_ms": 232.1,
+      "detail": "首选地址 http://10.120.57.225:8090 (118.67ms)；ONNX=2172.6KB, WASM=14.16MB (0x00asm)",
+      "metrics": {
+        "primary_url": "http://10.120.57.225:8090",
+        "urls_count": 3,
+        "onnx_bytes": 2224788,
+        "wasm_bytes": 14848852
+      }
+    },
+    {
+      "id": "TC-WS-01",
+      "layer": "Layer 2: REST API 与 WebSocket 网关",
+      "name": "RFC 6455 WebSocket 握手、心跳 Ping/Pong 与台账变更实时推送",
+      "passed": true,
+      "elapsed_ms": 42.57,
+      "detail": "101 握手与 SHA1 Accept 校验通过；Ping-Pong 往返 0.25ms；实时捕获 reset-demo 广播帧",
+      "metrics": {
+        "ping_pong_ms": 0.25,
+        "broadcast_records": 6
+      }
+    },
+    {
+      "id": "TC-AI-FT01",
+      "layer": "Layer 3: 真机闭环增量微调",
+      "name": "加载 industrial_backbone.pt 增量微调、静态 ONNX 导出与校准集构建",
+      "passed": true,
+      "elapsed_ms": 17840.35,
+      "detail": "基座=industrial_backbone.pt | 2轮微调导出 ONNX (2169.62 KB) 张量 [[1, 2], [1, 2], [1, 1, 28, 28]] | 校准帧=8",
+      "metrics": {
+        "backbone": "industrial_backbone.pt",
+        "onnx_kb": 2169.62,
+        "calib_samples": 8,
+        "shapes": [
+          [
+            1,
+            2
+          ],
+          [
+            1,
+            2
+          ],
+          [
+            1,
+            1,
+            28,
+            28
+          ]
+        ],
+        "val_acc": 100.0,
+        "log_tail": [
+          "[真机微调数据集] good=6 ng=6 | train_real=8 synth=2 val=4",
+          "[工业基座初始化] 已加载 16 域预训练权重: X:\\嵌入式\\k230d_ai\\out\\industrial_backbone.pt",
+          "[CustomFT 02/2] loss=1.3072 acc=100.0% bal=100.0%",
+          "已导出 ONNX: C:\\User\\admin\\AppData\\Local\\Temp\\k230d_ft_smoke_hsduujo1\\out\\part_cls_custom.onnx (2169.6 KB)",
+          "[真机微调完成] ONNX=C:\\User\\admin\\AppData\\Local\\Temp\\k230d_ft_smoke_hsduujo1\\out\\part_cls_custom.onnx | 校准=8 | 报告=C:\\User\\admin\\AppData\\Local\\Temp\\k230d_ft_smoke_hsduujo1\\out\\custom_finetune_report.json"
+        ]
+      }
+    }
+  ]
+}

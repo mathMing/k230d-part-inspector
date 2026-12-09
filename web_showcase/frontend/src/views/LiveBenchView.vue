@@ -30,6 +30,18 @@
             <n-checkbox v-model:checked="showSegs" @update:checked="run">LSD</n-checkbox>
             <n-checkbox v-if="stageViewMode === '2d'" v-model:checked="showCrosshair">准星</n-checkbox>
           </n-space>
+          <span class="tb-sep" />
+          <n-button
+            size="tiny"
+            :type="webAiEnabled ? 'warning' : 'default'"
+            :loading="webAiBusy && !webAiReady"
+            @click="toggleWebAi"
+          >
+            {{ webAiEnabled ? (webAiBusy ? "Web AI 推理中..." : "Web AI 实时推理: 开") : "Web AI 实时推理" }}
+          </n-button>
+          <span v-if="webAiEnabled && webAiResult" class="tele-badge mono" :class="webAiResult.aiOk ? 'ok-badge' : 'ng-badge'">
+            {{ webAiResult.aiLabel }} · {{ webAiResult.aiSubtype }} ({{ (webAiResult.aiConf * 100).toFixed(0) }}% / {{ webAiResult.inferMs }}ms)
+          </span>
         </div>
         <div class="tb-right mono">
           <span class="tele-badge">节拍 {{ evalRes.cycle_ms.toFixed(1) }} ms</span>
@@ -392,6 +404,14 @@ const plcEnabled = ref(false);
 const syncingBoard = ref(false);
 const previewState = reactive({ running: false, image_data_url: "" });
 
+const webAiEnabled = ref(false);
+const webAiReady = ref(false);
+const webAiBusy = ref(false);
+const webAiResult = ref(null);
+let webAiSeq = 0;
+let webAiEngineMod = null;
+let lastWebAiPromise = null;
+
 watch(
   () => props.previewFrame,
   (pv) => {
@@ -404,7 +424,7 @@ watch(
 
 const evalRes = reactive({
   status: "OK", reason: "PASS", area: 0, perim: 0,
-  circularity: 0, aspect: 0, seg_cnt: 0, defects: 0, defectRects: [],
+  circularity: 0, aspect: 0, seg_cnt: 0, straightness: 0, defects: 0, defectRects: [],
   cycle_ms: 0, throughput: 0, mask: null, cx: 0, cy: 0, angleRad: 0, angleDeg: 0,
   poseDx: 0, poseDy: 0, poseDeg: 0, bboxW: 0, hist: [], thresh: 128, viz3d: null
 });
@@ -446,13 +466,16 @@ const metricRows = computed(() => {
 
   const aMm = mmPerPx.value > 0 ? ` / ${(evalRes.area * mmPerPx.value * mmPerPx.value).toFixed(1)}mm²` : "";
   const pMm = mmPerPx.value > 0 ? ` / ${(evalRes.perim * mmPerPx.value).toFixed(1)}mm` : "";
+  const stTol = Number(props.tol.straightnessPx ?? 18.0);
+  const stMm = mmPerPx.value > 0 ? ` / ${(evalRes.straightness * mmPerPx.value).toFixed(2)}mm` : "";
 
   return [
     { label: "面积", valText: `${evalRes.area}${aMm}`, refText: `${tpl.area}`, deltaText: `${aDiff >= 0 ? "+" : ""}${(aDiff * 100).toFixed(1)}%`, ...barInfo(aDiff, props.tol.areaRatio) },
     { label: "周长", valText: `${evalRes.perim}${pMm}`, refText: `${tpl.perim}`, deltaText: `${pDiff >= 0 ? "+" : ""}${(pDiff * 100).toFixed(1)}%`, ...barInfo(pDiff, props.tol.perimRatio) },
     { label: "圆度", valText: evalRes.circularity.toFixed(3), refText: tpl.circularity.toFixed(3), deltaText: `${cDiff >= 0 ? "+" : ""}${cDiff.toFixed(3)}`, ...barInfo(cDiff, props.tol.circDiff) },
     { label: "长宽比", valText: evalRes.aspect.toFixed(2), refText: tpl.aspect.toFixed(2), deltaText: `${aspDiff >= 0 ? "+" : ""}${aspDiff.toFixed(2)}`, ...barInfo(aspDiff, props.tol.aspectDiff) },
-    { label: "LSD棱边", valText: `${evalRes.seg_cnt}`, refText: `${tSeg}`, deltaText: `${sDiff >= 0 ? "+" : ""}${sDiff}`, ...barInfo(sDiff, props.tol.segDiff) }
+    { label: "LSD棱边", valText: `${evalRes.seg_cnt}`, refText: `${tSeg}`, deltaText: `${sDiff >= 0 ? "+" : ""}${sDiff}`, ...barInfo(sDiff, props.tol.segDiff) },
+    { label: "直线度", valText: `${Number(evalRes.straightness || 0).toFixed(1)}px${stMm}`, refText: `≤${stTol.toFixed(0)}px`, deltaText: evalRes.straightness <= stTol ? "合格" : "超差", ...barInfo(evalRes.straightness || 0, stTol) }
   ];
 });
 
@@ -488,6 +511,96 @@ function drawHistogram(hist, thresh) {
   ctx.restore();
 }
 
+function drawAiBoxesOverlay(outCtx, aiRes) {
+  if (!outCtx || !aiRes) return;
+  const boxes = aiRes.heatBoxes || [];
+  for (const [hx, hy, hw, hh] of boxes) {
+    outCtx.save();
+    outCtx.strokeStyle = "#f97316";
+    outCtx.lineWidth = 3;
+    outCtx.setLineDash([8, 4]);
+    outCtx.strokeRect(hx, hy, hw, hh);
+    outCtx.setLineDash([]);
+    outCtx.fillStyle = "rgba(234, 88, 12, 0.9)";
+    outCtx.fillRect(hx, Math.max(6, hy - 22), 144, 20);
+    outCtx.fillStyle = "#ffffff";
+    outCtx.font = "bold 13px 'Segoe UI', Consolas, sans-serif";
+    outCtx.fillText(`AI:${aiRes.aiSubtype} ${(aiRes.aiConf * 100).toFixed(0)}%`, hx + 5, Math.max(20, hy - 7));
+    outCtx.restore();
+  }
+}
+
+function getAiCropSpec() {
+  const img = uploadedImage.value;
+  if (img) {
+    const scale = Math.min((roi.w - 80) / img.width, (roi.h - 80) / img.height);
+    const dw = img.width * scale;
+    const dh = img.height * scale;
+    return {
+      source: img,
+      cropRect: { x: 0, y: 0, w: img.width, h: img.height },
+      displayRect: {
+        x: Math.round((WORK_W - dw) / 2),
+        y: Math.round((WORK_H - dh) / 2),
+        w: Math.round(dw),
+        h: Math.round(dh),
+      },
+    };
+  }
+  return {
+    source: srcCtx.canvas,
+    cropRect: { ...roi },
+    displayRect: { ...roi },
+  };
+}
+
+async function runWebAiPass(seqToken, outCtx) {
+  if (!webAiEnabled.value) return;
+  webAiBusy.value = true;
+  try {
+    if (!webAiEngineMod) {
+      webAiEngineMod = await import("../utils/webAiEngine");
+    }
+    const spec = getAiCropSpec();
+    const aiRes = await webAiEngineMod.runWebTriTaskInference(
+      spec.source,
+      spec.cropRect,
+      spec.displayRect,
+      0.65,
+      0.45
+    );
+    if (seqToken !== webAiSeq || !webAiEnabled.value) return;
+    webAiReady.value = true;
+    webAiResult.value = aiRes;
+    if (aiRes.prob28) {
+      evalRes.viz3d = webAiEngineMod.mergeHeatmapIntoViz3d(evalRes.viz3d, aiRes.prob28, aiRes);
+    }
+    if (!aiRes.aiOk && (evalRes.status === "OK" || (uploadedImage.value && evalRes.reason === "DEFECT_LOC"))) {
+      evalRes.status = "NG";
+      evalRes.reason = `AI_${String(aiRes.aiSubtype || "NG").toUpperCase()}`;
+    }
+    drawAiBoxesOverlay(outCtx, aiRes);
+  } catch (err) {
+    if (seqToken === webAiSeq) {
+      msg.warning(`Web AI 推理失败: ${err?.message || err}`);
+      webAiEnabled.value = false;
+    }
+  } finally {
+    if (seqToken === webAiSeq) webAiBusy.value = false;
+  }
+}
+
+async function toggleWebAi() {
+  webAiEnabled.value = !webAiEnabled.value;
+  if (!webAiEnabled.value) {
+    webAiResult.value = null;
+    run();
+    return;
+  }
+  msg.info("正在按需加载 onnxruntime-web WASM 推理引擎...");
+  run();
+}
+
 function run() {
   if (!canvasRef.value) return null;
   const outCtx = canvasRef.value.getContext("2d", { willReadFrequently: true });
@@ -518,6 +631,12 @@ function run() {
     templateState.value = res.resolvedTemplate;
     emit("calibrated", res.resolvedTemplate);
   }
+  if (webAiEnabled.value) {
+    const seq = ++webAiSeq;
+    lastWebAiPromise = runWebAiPass(seq, outCtx);
+  } else {
+    lastWebAiPromise = null;
+  }
   return res;
 }
 
@@ -545,13 +664,36 @@ function calibrateTemplate() {
 
 async function archiveCurrent() {
   run();
+  if (webAiEnabled.value && lastWebAiPromise) {
+    try {
+      await lastWebAiPromise;
+    } catch {
+      /* fallback safely */
+    }
+  }
   const dataUrl = canvasRef.value.toDataURL("image/jpeg", 0.9);
+  const ai = webAiEnabled.value && webAiResult.value ? webAiResult.value : null;
+  let hmB64 = "";
+  if (ai?.prob28) {
+    const u8 = new Uint8Array(784);
+    for (let i = 0; i < 784; i++) u8[i] = Math.max(0, Math.min(255, Math.round(ai.prob28[i] * 255)));
+    let binStr = "";
+    for (let i = 0; i < u8.length; i++) binStr += String.fromCharCode(u8[i]);
+    hmB64 = btoa(binStr);
+  }
   const out = await inspectorApi.archiveRecord({
     status: evalRes.status, reason: evalRes.reason, area: evalRes.area,
     perim: evalRes.perim, circularity: evalRes.circularity, aspect: evalRes.aspect,
-    seg_cnt: evalRes.seg_cnt, defects: evalRes.defects, cycle_ms: evalRes.cycle_ms,
+    seg_cnt: evalRes.seg_cnt, straightness: evalRes.straightness || 0,
+    defects: evalRes.defects + (ai?.heatBoxes?.length || 0), cycle_ms: evalRes.cycle_ms,
     pose_dx: evalRes.poseDx, pose_dy: evalRes.poseDy, pose_deg: evalRes.poseDeg,
-    ai_label: aiEnabled.value ? "AI_SIM" : "GEO_ONLY", ai_conf: 0,
+    ai_label: ai ? ai.aiLabel : (aiEnabled.value ? "AI_SIM" : "GEO_ONLY"),
+    ai_conf: ai ? ai.aiConf : 0,
+    ai_subtype: ai ? ai.aiSubtype : "",
+    anomaly_score: ai ? ai.anomalyScore : 0,
+    ai_mode: ai ? "tritask_wasm" : "tritask",
+    ai_heatmap_shape: hmB64 ? [28, 28] : [],
+    ai_heatmap_b64: hmB64,
     image_data_url: dataUrl, source: "sim"
   });
   if (out.ok) {
@@ -562,11 +704,12 @@ async function archiveCurrent() {
 
 function triggerUpload() { fileInputRef.value.click(); }
 function onFileUpload(e) {
-  const file = e.target.files[0];
+  const file = e.target.files?.[0];
   if (!file) return;
   const img = new Image();
   img.onload = () => { uploadedImage.value = img; run(); msg.info(`已加载「${file.name}」`); };
   img.src = URL.createObjectURL(file);
+  e.target.value = "";
 }
 
 async function toggleWebcam() {
@@ -841,6 +984,16 @@ onUnmounted(() => {
   border: 1px solid #bfdbfe;
   padding: 2px 8px;
   border-radius: 2px;
+}
+.tele-badge.ok-badge {
+  color: #15803d;
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+.tele-badge.ng-badge {
+  color: #b91c1c;
+  background: #fef2f2;
+  border-color: #fecaca;
 }
 
 .canvas-stage {

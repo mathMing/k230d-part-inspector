@@ -36,7 +36,7 @@
       <div class="eval-summary">
         <div class="pane-head">
           <span class="pane-title">评测指标汇总</span>
-          <span class="pane-meta">{{ rows.length }} 样本</span>
+          <span class="pane-meta">{{ rows.length }} 样本{{ perfMeta ? ` · ${perfMeta}` : "" }}</span>
         </div>
         <div class="kpi-grid">
           <div class="kpi-box">
@@ -117,6 +117,7 @@ const fileInputRef = ref(null);
 const running = ref(false);
 const rows = ref([]);
 const progress = ref({ current: 0, total: 0 });
+const perfMeta = ref("");
 let cancelled = false;
 
 onBeforeUnmount(() => {
@@ -192,6 +193,7 @@ const columns = [
   },
   { title: "判定依据", key: "reason", width: 130 },
   { title: "面积(px)", key: "area", width: 90 },
+  { title: "直线度(px)", key: "straightness", width: 88 },
   { title: "耗时(ms)", key: "cycle_ms", width: 84 },
 ];
 
@@ -223,12 +225,9 @@ function makeOffscreenCtx() {
   const srcCanvas = document.createElement("canvas");
   srcCanvas.width = WORK_W;
   srcCanvas.height = WORK_H;
-  const outCanvas = document.createElement("canvas");
-  outCanvas.width = WORK_W;
-  outCanvas.height = WORK_H;
   return {
     srcCtx: srcCanvas.getContext("2d", { willReadFrequently: true }),
-    outCtx: outCanvas.getContext("2d"),
+    outCtx: null,
   };
 }
 
@@ -270,8 +269,12 @@ async function runBuiltin20() {
         pred: res.status,
         reason: res.reason,
         area: res.area,
+        straightness: Number(res.straightness || 0).toFixed(1),
         cycle_ms: res.cycle_ms.toFixed(1),
       });
+      if (res.perf) {
+        perfMeta.value = `r:${res.perf.renderMs} g:${res.perf.getImgMs} j:${res.perf.jsMs}ms`;
+      }
       progress.value.current = idx + 1;
     }
     if (!cancelled) {
@@ -308,7 +311,8 @@ function loadImage(file) {
 }
 
 async function handleBatchFiles(e) {
-  const files = Array.from(e.target.files || []);
+  const files = Array.from(e.target?.files || []);
+  if (fileInputRef.value) fileInputRef.value.value = "";
   if (!files.length) return;
   running.value = true;
   cancelled = false;
@@ -350,8 +354,12 @@ async function handleBatchFiles(e) {
           pred: res.status,
           reason: res.reason,
           area: res.area,
+          straightness: Number(res.straightness || 0).toFixed(1),
           cycle_ms: res.cycle_ms.toFixed(1),
         });
+        if (res.perf) {
+          perfMeta.value = `r:${res.perf.renderMs} g:${res.perf.getImgMs} j:${res.perf.jsMs}ms`;
+        }
       } catch {
         // 跳过无法解析的图像
       }
@@ -362,7 +370,6 @@ async function handleBatchFiles(e) {
     }
   } finally {
     running.value = false;
-    e.target.value = "";
   }
 }
 </script>

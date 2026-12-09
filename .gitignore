@@ -8,8 +8,11 @@ web_showcase/qc_data/images/*
 web_showcase/qc_data/qc_log.csv
 !web_showcase/qc_data/images/.gitkeep
 
-# Frontend build dependencies
+# Frontend build dependencies & large third-party ONNX WASM binary (copied at build time)
 web_showcase/frontend/node_modules/
+web_showcase/frontend/public/ort/*.wasm
+web_showcase/dist/ort/*.wasm
+web_showcase/dist/assets/*.wasm
 
 # Local assignment documents & OS/IDE files
 *.docx
@@ -43,3 +46,10 @@ docs/manual/*.toc
 docs/manual/*.fls
 docs/manual/*.fdb_latexmk
 docs/manual/*.synctex.gz
+docs/test_report/*.aux
+docs/test_report/*.log
+docs/test_report/*.out
+docs/test_report/*.toc
+docs/test_report/*.fls
+docs/test_report/*.fdb_latexmk
+docs/test_report/*.synctex.gz

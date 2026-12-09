@@ -10,6 +10,7 @@ export const inspectorApi = {
   getRecords: () => requestJson("/api/records"),
   getBoardCode: () => requestJson("/api/board-code"),
   getModelInfo: () => requestJson("/model_report.json"),
+  getLanInfo: () => requestJson("/api/lan-info"),
   getStreamStatus: () => requestJson("/api/stream-status"),
   getPorts: () => requestJson("/api/ports"),
   getPreview: () => requestJson("/api/preview"),

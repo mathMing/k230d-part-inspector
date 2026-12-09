@@ -5,20 +5,57 @@ export function createDefaultRoi() {
   return { x: 220, y: 156, w: 840, h: 648 };
 }
 
-export function extractStraightSegments(mask, rw, rh) {
-  const segs = [];
-  const MIN_LEN = 96;
-  const MAX_GAP = 3;
+// 模块级 TypedArray 缓冲池（按 2x2 池化分析分辨率 sw*sh 分配，匹配 K230D 端侧架构）
+const _roiPools = new Map();
+function getRoiPool(sw, sh) {
+  const len = sw * sh;
+  const cw = sw >> 1;
+  const ch = sh >> 1;
+  const key = `${sw}x${sh}`;
+  let p = _roiPools.get(key);
+  if (!p) {
+    p = {
+      gray: new Uint8Array(len),
+      norm: new Uint8Array(len),
+      mask: new Uint8Array(len),
+      warped: new Uint8Array(len),
+      coarseCur: new Uint8Array(cw * ch),
+      coarseTpl: new Uint8Array(cw * ch),
+      coarseTmp: new Uint8Array(cw * ch),
+      histRaw: new Uint32Array(64),
+    };
+    _roiPools.set(key, p);
+  }
+  return p;
+}
 
-  for (let y = 3; y < rh - 3; y++) {
+export function extractStraightSegments(mask, rw, rh, bounds = null, scaleDiv = 1) {
+  const segs = [];
+  const MIN_LEN = Math.max(24, Math.round(96 / scaleDiv));
+  const MAX_GAP = Math.max(2, Math.round(3 / scaleDiv));
+  const MERGE_DIST = Math.max(6, Math.round(16 / scaleDiv));
+  const yStart = bounds ? Math.max(3, bounds.by0 - 2) : 3;
+  const yEnd = bounds ? Math.min(rh - 3, bounds.by1 + 3) : rh - 3;
+  const xStart = bounds ? Math.max(2, bounds.bx0 - 2) : 2;
+  const xEnd = bounds ? Math.min(rw - 2, bounds.bx1 + 3) : rw - 2;
+  const vxStart = bounds ? Math.max(3, bounds.bx0 - 2) : 3;
+  const vxEnd = bounds ? Math.min(rw - 3, bounds.bx1 + 3) : rw - 3;
+  const vyStart = bounds ? Math.max(2, bounds.by0 - 2) : 2;
+  const vyEnd = bounds ? Math.min(rh - 2, bounds.by1 + 3) : rh - 2;
+
+  for (let y = yStart; y < yEnd; y++) {
+    const rowOff = y * rw;
     let topStart = -1, topEnd = -1, topGap = 0;
     let botStart = -1, botEnd = -1, botGap = 0;
-    for (let x = 2; x < rw - 2; x++) {
-      const p = y * rw + x;
+    for (let x = xStart; x < xEnd; x++) {
+      const p = rowOff + x;
+      const mUp = mask[p - rw];
+      const mCur = mask[p];
+      const mDn = mask[p + rw];
       const isTop =
-        (mask[p - rw] && !mask[p - 2 * rw]) ||
-        (mask[p] && !mask[p - rw]) ||
-        (mask[p + rw] && !mask[p]);
+        (mUp && !mask[p - 2 * rw]) ||
+        (mCur && !mUp) ||
+        (mDn && !mCur);
       if (isTop) {
         if (topStart < 0) topStart = x;
         topEnd = x;
@@ -33,9 +70,9 @@ export function extractStraightSegments(mask, rw, rh) {
       }
 
       const isBot =
-        (mask[p - rw] && !mask[p]) ||
-        (mask[p] && !mask[p + rw]) ||
-        (mask[p + rw] && !mask[p + 2 * rw]);
+        (mUp && !mCur) ||
+        (mCur && !mDn) ||
+        (mDn && !mask[p + 2 * rw]);
       if (isBot) {
         if (botStart < 0) botStart = x;
         botEnd = x;
@@ -53,15 +90,16 @@ export function extractStraightSegments(mask, rw, rh) {
     if (botStart >= 0 && botEnd - botStart >= MIN_LEN) segs.push({ dir: "h", x1: botStart, y1: y, x2: botEnd, y2: y });
   }
 
-  for (let x = 3; x < rw - 3; x++) {
+  for (let x = vxStart; x < vxEnd; x++) {
     let leftStart = -1, leftEnd = -1, leftGap = 0;
     let rightStart = -1, rightEnd = -1, rightGap = 0;
-    for (let y = 2; y < rh - 2; y++) {
+    for (let y = vyStart; y < vyEnd; y++) {
       const p = y * rw + x;
+      const mCur = mask[p];
       const isLeft =
         (mask[p - 1] && !mask[p - 2]) ||
-        (mask[p] && !mask[p - 1]) ||
-        (mask[p + 1] && !mask[p]);
+        (mCur && !mask[p - 1]) ||
+        (mask[p + 1] && !mCur);
       if (isLeft) {
         if (leftStart < 0) leftStart = y;
         leftEnd = y;
@@ -76,8 +114,8 @@ export function extractStraightSegments(mask, rw, rh) {
       }
 
       const isRight =
-        (mask[p - 1] && !mask[p]) ||
-        (mask[p] && !mask[p + 1]) ||
+        (mask[p - 1] && !mCur) ||
+        (mCur && !mask[p + 1]) ||
         (mask[p + 1] && !mask[p + 2]);
       if (isRight) {
         if (rightStart < 0) rightStart = y;
@@ -107,8 +145,8 @@ export function extractStraightSegments(mask, rw, rh) {
         if (a.dir !== b.dir) continue;
         const canMerge =
           a.dir === "h"
-            ? Math.abs(a.y1 - b.y1) <= 16 && Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1) >= -16
-            : Math.abs(a.x1 - b.x1) <= 16 && Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1) >= -16;
+            ? Math.abs(a.y1 - b.y1) <= MERGE_DIST && Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1) >= -MERGE_DIST
+            : Math.abs(a.x1 - b.x1) <= MERGE_DIST && Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1) >= -MERGE_DIST;
         if (canMerge) {
           if (a.dir === "h") {
             const ym = Math.round((a.y1 + b.y1) * 0.5);
@@ -156,14 +194,49 @@ export function drawCornerRoi(c, x, y, w, h, color) {
   }
 }
 
-export function renderSceneToSource(srcCtx, { preset, lightBias, uploadedImage, webcamActive, videoEl, roi }) {
+let _gridOverlayCanvas = null;
+function getGridOverlayCanvas() {
+  if (_gridOverlayCanvas || typeof document === "undefined") return _gridOverlayCanvas;
+  const c = document.createElement("canvas");
+  c.width = WORK_W;
+  c.height = WORK_H;
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+  const rad = ctx.createRadialGradient(WORK_W * 0.5, WORK_H * 0.48, 160, WORK_W * 0.5, WORK_H * 0.5, WORK_W * 0.72);
+  rad.addColorStop(0, "rgba(255, 255, 255, 0.08)");
+  rad.addColorStop(0.7, "rgba(255, 255, 255, 0.0)");
+  rad.addColorStop(1, "rgba(15, 23, 42, 0.14)");
+  ctx.fillStyle = rad;
+  ctx.fillRect(0, 0, WORK_W, WORK_H);
+
+  ctx.strokeStyle = "rgba(15, 23, 42, 0.035)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let gx = 0; gx <= WORK_W; gx += 64) {
+    ctx.moveTo(gx, 0);
+    ctx.lineTo(gx, WORK_H);
+  }
+  for (let gy = 0; gy <= WORK_H; gy += 64) {
+    ctx.moveTo(0, gy);
+    ctx.lineTo(WORK_W, gy);
+  }
+  ctx.stroke();
+  _gridOverlayCanvas = c;
+  return c;
+}
+
+export function renderSceneToSource(srcCtx, { preset, lightBias, uploadedImage, webcamActive, videoEl, roi, fastEval = false }) {
   if (webcamActive && videoEl && videoEl.readyState >= 2) {
     srcCtx.drawImage(videoEl, 0, 0, WORK_W, WORK_H);
     return;
   }
   if (uploadedImage) {
     srcCtx.fillStyle = "#d9e1ec";
-    srcCtx.fillRect(0, 0, WORK_W, WORK_H);
+    if (fastEval) {
+      srcCtx.fillRect(roi.x, roi.y, roi.w, roi.h);
+    } else {
+      srcCtx.fillRect(0, 0, WORK_W, WORK_H);
+    }
     const scale = Math.min((roi.w - 80) / uploadedImage.width, (roi.h - 80) / uploadedImage.height);
     const dw = uploadedImage.width * scale;
     const dh = uploadedImage.height * scale;
@@ -172,27 +245,13 @@ export function renderSceneToSource(srcCtx, { preset, lightBias, uploadedImage, 
   }
 
   const bgVal = Math.max(46, Math.min(248, 216 + lightBias));
-  const rad = srcCtx.createRadialGradient(WORK_W * 0.5, WORK_H * 0.48, 140, WORK_W * 0.5, WORK_H * 0.5, WORK_W * 0.72);
-  rad.addColorStop(0, `rgb(${Math.min(255, bgVal + 10)}, ${Math.min(255, bgVal + 13)}, ${Math.min(255, bgVal + 18)})`);
-  rad.addColorStop(0.7, `rgb(${bgVal}, ${Math.min(255, bgVal + 3)}, ${Math.min(255, bgVal + 8)})`);
-  rad.addColorStop(1, `rgb(${Math.max(28, bgVal - 34)}, ${Math.max(30, bgVal - 30)}, ${Math.max(34, bgVal - 24)})`);
-  srcCtx.fillStyle = rad;
-  srcCtx.fillRect(0, 0, WORK_W, WORK_H);
-
-  // 背光台微纹理（不影响二值化分割）
-  srcCtx.strokeStyle = "rgba(15, 23, 42, 0.035)";
-  srcCtx.lineWidth = 1;
-  for (let gx = 0; gx <= WORK_W; gx += 64) {
-    srcCtx.beginPath();
-    srcCtx.moveTo(gx, 0);
-    srcCtx.lineTo(gx, WORK_H);
-    srcCtx.stroke();
-  }
-  for (let gy = 0; gy <= WORK_H; gy += 64) {
-    srcCtx.beginPath();
-    srcCtx.moveTo(0, gy);
-    srcCtx.lineTo(WORK_W, gy);
-    srcCtx.stroke();
+  srcCtx.fillStyle = `rgb(${bgVal}, ${Math.min(255, bgVal + 3)}, ${Math.min(255, bgVal + 8)})`;
+  if (fastEval) {
+    srcCtx.fillRect(roi.x, roi.y, roi.w, roi.h);
+  } else {
+    srcCtx.fillRect(0, 0, WORK_W, WORK_H);
+    const gridOv = getGridOverlayCanvas();
+    if (gridOv) srcCtx.drawImage(gridOv, 0, 0);
   }
 
   const partVal = Math.max(14, Math.min(180, 50 + Math.round(lightBias * 0.62)));
@@ -246,53 +305,53 @@ export function renderSceneToSource(srcCtx, { preset, lightBias, uploadedImage, 
     }
   };
 
-  // 零件微投影（保持高亮度避免误判为前景）
-  srcCtx.save();
-  srcCtx.shadowColor = "rgba(15, 23, 42, 0.14)";
-  srcCtx.shadowBlur = 12;
-  srcCtx.shadowOffsetX = 4;
-  srcCtx.shadowOffsetY = 6;
+  if (!fastEval) {
+    // 轻量平移投影（无 CPU shadowBlur 高斯核开销）
+    srcCtx.save();
+    srcCtx.translate(4, 5);
+    tracePartPath();
+    srcCtx.fillStyle = "rgba(15, 23, 42, 0.11)";
+    srcCtx.fill();
+    srcCtx.restore();
+  }
+
   tracePartPath();
   srcCtx.fillStyle = `rgb(${partVal}, ${partVal + 5}, ${partVal + 12})`;
   srcCtx.fill();
-  srcCtx.restore();
 
-  // 金属拉丝质感与倒角高光
-  srcCtx.save();
-  tracePartPath();
-  srcCtx.clip();
-  const metalGrad = srcCtx.createLinearGradient(x0, y0, x0 + pw, y0 + ph);
-  metalGrad.addColorStop(0, `rgb(${partVal + 14}, ${partVal + 19}, ${partVal + 28})`);
-  metalGrad.addColorStop(0.45, `rgb(${partVal}, ${partVal + 5}, ${partVal + 12})`);
-  metalGrad.addColorStop(1, `rgb(${Math.max(8, partVal - 10)}, ${Math.max(10, partVal - 5)}, ${partVal + 2})`);
-  srcCtx.fillStyle = metalGrad;
-  srcCtx.fillRect(x0 - 4, y0 - 4, pw + 8, ph + 8);
+  if (!fastEval) {
+    srcCtx.save();
+    tracePartPath();
+    srcCtx.clip();
+    const metalGrad = srcCtx.createLinearGradient(x0, y0, x0 + pw, y0 + ph);
+    metalGrad.addColorStop(0, `rgb(${partVal + 14}, ${partVal + 19}, ${partVal + 28})`);
+    metalGrad.addColorStop(0.45, `rgb(${partVal}, ${partVal + 5}, ${partVal + 12})`);
+    metalGrad.addColorStop(1, `rgb(${Math.max(8, partVal - 10)}, ${Math.max(10, partVal - 5)}, ${partVal + 2})`);
+    srcCtx.fillStyle = metalGrad;
+    srcCtx.fillRect(x0 - 4, y0 - 4, pw + 8, ph + 8);
 
-  // 拉丝纹理细纹
-  for (let sy = y0; sy < y0 + ph; sy += 4) {
-    srcCtx.fillStyle = sy % 8 === 0 ? "rgba(255, 255, 255, 0.035)" : "rgba(0, 0, 0, 0.04)";
-    srcCtx.fillRect(x0, sy, pw, 1);
+    srcCtx.fillStyle = "rgba(255, 255, 255, 0.035)";
+    for (let sy = y0; sy < y0 + ph; sy += 12) {
+      srcCtx.fillRect(x0, sy, pw, 1);
+    }
+
+    tracePartPath();
+    srcCtx.strokeStyle = "rgba(226, 232, 240, 0.22)";
+    srcCtx.lineWidth = 3;
+    srcCtx.stroke();
+    srcCtx.restore();
   }
 
-  // 外缘倒角高光
-  tracePartPath();
-  srcCtx.strokeStyle = "rgba(226, 232, 240, 0.22)";
-  srcCtx.lineWidth = 3;
-  srcCtx.stroke();
-  srcCtx.restore();
-
   // 中心通孔与内倒角
-  srcCtx.save();
   srcCtx.fillStyle = `rgb(${bgVal}, ${Math.min(255, bgVal + 3)}, ${Math.min(255, bgVal + 8)})`;
   srcCtx.beginPath();
   srcCtx.arc(cx, cy, boreR, 0, Math.PI * 2);
   srcCtx.fill();
-  srcCtx.strokeStyle = `rgba(${Math.min(255, partVal + 70)}, ${Math.min(255, partVal + 76)}, ${Math.min(255, partVal + 88)}, 0.45)`;
-  srcCtx.lineWidth = 3;
-  srcCtx.beginPath();
-  srcCtx.arc(cx, cy, boreR + 1.5, 0, Math.PI * 2);
-  srcCtx.stroke();
-  srcCtx.restore();
+  if (!fastEval) {
+    srcCtx.strokeStyle = `rgba(${Math.min(255, partVal + 70)}, ${Math.min(255, partVal + 76)}, ${Math.min(255, partVal + 88)}, 0.45)`;
+    srcCtx.lineWidth = 3;
+    srcCtx.stroke();
+  }
 
   if (rotRad !== 0) {
     srcCtx.restore();
@@ -306,8 +365,8 @@ function normalizeRad(rad) {
   return a;
 }
 
-function computeMaskMoments(mask, rw, rh, area, sumX, sumY) {
-  if (area <= 0) {
+function computeMaskMoments(mask, rw, rh, area, sumX, sumY, bx0, by0, bx1, by1) {
+  if (area <= 0 || bx1 < bx0 || by1 < by0) {
     return { cx: rw * 0.5, cy: rh * 0.5, angleRad: 0, orientedAspect: 1 };
   }
   const cx = sumX / area;
@@ -315,10 +374,10 @@ function computeMaskMoments(mask, rw, rh, area, sumX, sumY) {
   let mu20 = 0;
   let mu02 = 0;
   let mu11 = 0;
-  for (let y = 0; y < rh; y++) {
+  for (let y = by0; y <= by1; y++) {
     const dy = y - cy;
     const rowOff = y * rw;
-    for (let x = 0; x < rw; x++) {
+    for (let x = bx0; x <= bx1; x++) {
       if (mask[rowOff + x]) {
         const dx = x - cx;
         mu20 += dx * dx;
@@ -331,10 +390,10 @@ function computeMaskMoments(mask, rw, rh, area, sumX, sumY) {
   const c = Math.cos(angleRad);
   const s = Math.sin(angleRad);
   let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
-  for (let y = 0; y < rh; y++) {
+  for (let y = by0; y <= by1; y++) {
     const dy = y - cy;
     const rowOff = y * rw;
-    for (let x = 0; x < rw; x++) {
+    for (let x = bx0; x <= bx1; x++) {
       if (mask[rowOff + x]) {
         const dx = x - cx;
         const u = dx * c + dy * s;
@@ -351,20 +410,53 @@ function computeMaskMoments(mask, rw, rh, area, sumX, sumY) {
   return { cx, cy, angleRad, orientedAspect: Math.max(du, dv) / Math.max(1, Math.min(du, dv)) };
 }
 
-function warpMaskToTemplate(srcMask, rw, rh, srcCx, srcCy, dstCx, dstCy, rotRad) {
-  const out = new Uint8Array(rw * rh);
+function downsampleMask2x2(src, rw, rh, dst) {
+  const cw = rw >> 1;
+  const ch = rh >> 1;
+  for (let cy = 0; cy < ch; cy++) {
+    const r0 = (cy << 1) * rw;
+    const dOff = cy * cw;
+    for (let cx = 0; cx < cw; cx++) {
+      dst[dOff + cx] = src[r0 + (cx << 1)];
+    }
+  }
+  return dst;
+}
+
+function warpMaskToTemplate(srcMask, rw, rh, srcCx, srcCy, dstCx, dstCy, rotRad, outBuf = null) {
+  const out = outBuf || new Uint8Array(rw * rh);
+  out.fill(0);
+  if (Math.abs(rotRad) < 1e-4) {
+    const ox = Math.round(srcCx - dstCx);
+    const oy = Math.round(srcCy - dstCy);
+    const yStart = Math.max(0, -oy);
+    const yEnd = Math.min(rh, rh - oy);
+    const xStart = Math.max(0, -ox);
+    const xEnd = Math.min(rw, rw - ox);
+    for (let y = yStart; y < yEnd; y++) {
+      const syOff = (y + oy) * rw + ox;
+      const dyOff = y * rw;
+      for (let x = xStart; x < xEnd; x++) {
+        out[dyOff + x] = srcMask[syOff + x];
+      }
+    }
+    return out;
+  }
   const c = Math.cos(rotRad);
   const s = Math.sin(rotRad);
   for (let y = 0; y < rh; y++) {
     const dy = y - dstCy;
+    let rowX = srcCx + (-dstCx) * c - dy * s + 0.5;
+    let rowY = srcCy + (-dstCx) * s + dy * c + 0.5;
     const rowOff = y * rw;
     for (let x = 0; x < rw; x++) {
-      const dx = x - dstCx;
-      const sx = Math.round(srcCx + dx * c - dy * s);
-      const sy = Math.round(srcCy + dx * s + dy * c);
+      const sx = rowX | 0;
+      const sy = rowY | 0;
       if (sx >= 0 && sx < rw && sy >= 0 && sy < rh) {
         out[rowOff + x] = srcMask[sy * rw + sx];
       }
+      rowX += c;
+      rowY += s;
     }
   }
   return out;
@@ -373,9 +465,63 @@ function warpMaskToTemplate(srcMask, rw, rh, srcCx, srcCy, dstCx, dstCy, rotRad)
 function countMaskDiff(a, b) {
   let diff = 0;
   for (let i = 0; i < a.length; i++) {
-    if (a[i] !== b[i]) diff++;
+    diff += a[i] ^ b[i];
   }
   return diff;
+}
+
+function computeMaskStraightnessPx(mask, rw, rh, segs, scaleDiv = 1) {
+  if (!segs || !segs.length) return 0.0;
+  let maxResidual = 0.0;
+  const N_SAMPLES = 18;
+  const SEARCH_R = Math.max(4, Math.round(14 / scaleDiv));
+  const MIN_SEG = Math.max(18, Math.round(48 / scaleDiv));
+
+  for (let si = 0; si < segs.length; si++) {
+    const seg = segs[si];
+    const dx = seg.x2 - seg.x1;
+    const dy = seg.y2 - seg.y1;
+    const len = Math.hypot(dx, dy);
+    if (len < MIN_SEG) continue;
+    const nx = -dy / len;
+    const ny = dx / len;
+    const devs = [];
+
+    for (let k = 1; k <= N_SAMPLES; k++) {
+      const t = k / (N_SAMPLES + 1);
+      const px = seg.x1 + dx * t;
+      const py = seg.y1 + dy * t;
+      let hitOffset = null;
+      for (let d = 0; d <= SEARCH_R; d++) {
+        const candidates = d === 0 ? [0] : [d, -d];
+        for (const off of candidates) {
+          const sx = Math.round(px + nx * off);
+          const sy = Math.round(py + ny * off);
+          if (sx >= 1 && sx < rw - 1 && sy >= 1 && sy < rh - 1) {
+            const p = sy * rw + sx;
+            if (mask[p] && (!mask[p - 1] || !mask[p + 1] || !mask[p - rw] || !mask[p + rw])) {
+              hitOffset = off;
+              break;
+            }
+          }
+        }
+        if (hitOffset !== null) break;
+      }
+      if (hitOffset !== null) devs.push(hitOffset);
+    }
+
+    if (devs.length >= 6) {
+      let minD = Infinity;
+      let maxD = -Infinity;
+      for (const v of devs) {
+        if (v < minD) minD = v;
+        if (v > maxD) maxD = v;
+      }
+      const span = maxD - minD;
+      if (span > maxResidual) maxResidual = span;
+    }
+  }
+  return Number(Math.min(99.9, maxResidual).toFixed(2));
 }
 
 function measureMaskFeatures(m, rw, rh) {
@@ -430,64 +576,77 @@ export function evaluateFrame({
   usePoseAlign = true,
 }) {
   const t0 = performance.now();
-  renderSceneToSource(srcCtx, { preset, lightBias, uploadedImage, webcamActive, videoEl, roi });
+  renderSceneToSource(srcCtx, { preset, lightBias, uploadedImage, webcamActive, videoEl, roi, fastEval: !outCtx });
+  const t1 = performance.now();
 
-  const frame = srcCtx.getImageData(0, 0, WORK_W, WORK_H);
-  const data = frame.data;
   const rw = roi.w;
   const rh = roi.h;
-  const gray = new Uint8Array(rw * rh);
+  const DIV = (rw >= 120 && rh >= 120) ? 2 : 1;
+  const sw = Math.floor(rw / DIV);
+  const sh = Math.floor(rh / DIV);
+  const pool = getRoiPool(sw, sh);
+  const gray = pool.gray;
+  const norm = pool.norm;
+  const mask = pool.mask;
+  const roiFrame = srcCtx.getImageData(roi.x, roi.y, rw, rh);
+  const t2 = performance.now();
+  const data = roiFrame.data;
 
   let minG = 255;
   let maxG = 0;
-  for (let y = 0; y < rh; y++) {
-    const sy = roi.y + y;
-    for (let x = 0; x < rw; x++) {
-      const idx = (sy * WORK_W + (roi.x + x)) * 4;
+  const nPix = sw * sh;
+  for (let y = 0; y < sh; y++) {
+    const rowPixOff = y * sw;
+    const srcRowOff = (y * DIV) * rw;
+    for (let x = 0; x < sw; x++) {
+      const idx = (srcRowOff + x * DIV) << 2;
       const g = (data[idx] * 77 + data[idx + 1] * 150 + data[idx + 2] * 29) >> 8;
-      gray[y * rw + x] = g;
+      gray[rowPixOff + x] = g;
       if (g < minG) minG = g;
       if (g > maxG) maxG = g;
     }
   }
 
-  const norm = new Uint8Array(rw * rh);
   let thresh = 128;
   if (useLightComp) {
     const span = Math.max(16, maxG - minG);
+    const invSpan255 = 255.0 / span;
     let normSum = 0;
-    for (let i = 0; i < gray.length; i++) {
-      const v = Math.max(0, Math.min(255, Math.round(((gray[i] - minG) * 255) / span)));
+    for (let i = 0; i < nPix; i++) {
+      let v = ((gray[i] - minG) * invSpan255 + 0.5) | 0;
+      if (v < 0) v = 0;
+      else if (v > 255) v = 255;
       norm[i] = v;
       normSum += v;
     }
-    thresh = Math.max(40, Math.min(210, normSum / norm.length - 24));
+    thresh = Math.max(40, Math.min(210, normSum / nPix - 24));
   } else {
     norm.set(gray);
     thresh = 128;
   }
 
-  const histRaw = new Uint32Array(64);
+  const histRaw = pool.histRaw;
+  histRaw.fill(0);
   let histMax = 1;
-  for (let i = 0; i < norm.length; i++) {
+  for (let i = 0; i < nPix; i++) {
     const b = norm[i] >> 2;
     const c = ++histRaw[b];
     if (c > histMax) histMax = c;
   }
   const hist = Array.from(histRaw, (v) => v / histMax);
 
-  const mask = new Uint8Array(rw * rh);
-  let area = 0;
+  mask.fill(0);
+  let rawArea = 0;
   let sumX = 0;
   let sumY = 0;
-  let bx0 = rw, by0 = rh, bx1 = -1, by1 = -1;
+  let bx0 = sw, by0 = sh, bx1 = -1, by1 = -1;
 
-  for (let y = 0; y < rh; y++) {
-    const rowOff = y * rw;
-    for (let x = 0; x < rw; x++) {
+  for (let y = 0; y < sh; y++) {
+    const rowOff = y * sw;
+    for (let x = 0; x < sw; x++) {
       if (norm[rowOff + x] < thresh) {
         mask[rowOff + x] = 1;
-        area++;
+        rawArea++;
         sumX += x;
         sumY += y;
         if (x < bx0) bx0 = x;
@@ -498,30 +657,52 @@ export function evaluateFrame({
     }
   }
 
-  const edgePoints = [];
-  let perim = 0;
-  for (let y = 1; y < rh - 1; y++) {
-    const rowOff = y * rw;
-    for (let x = 1; x < rw - 1; x++) {
-      const p = rowOff + x;
-      if (mask[p]) {
-        if (!mask[p - 1] || !mask[p + 1] || !mask[p - rw] || !mask[p + rw]) {
-          perim++;
-          edgePoints.push([roi.x + x, roi.y + y]);
+  const area = rawArea * DIV * DIV;
+  const wantEdgePts = Boolean(outCtx && showEdges && viewMode === "overlay");
+  const edgePoints = wantEdgePts ? [] : null;
+  let rawPerim = 0;
+  const eyStart = Math.max(1, by0);
+  const eyEnd = Math.min(sh - 1, by1 + 1);
+  const exStart = Math.max(1, bx0);
+  const exEnd = Math.min(sw - 1, bx1 + 1);
+  if (wantEdgePts) {
+    for (let y = 1; y < sh - 1; y++) {
+      const rowOff = y * sw;
+      for (let x = 1; x < sw - 1; x++) {
+        const p = rowOff + x;
+        if (mask[p]) {
+          if (!mask[p - 1] || !mask[p + 1] || !mask[p - sw] || !mask[p + sw]) {
+            rawPerim++;
+            edgePoints.push(roi.x + x * DIV, roi.y + y * DIV);
+          }
+        } else {
+          const gx = norm[p + 1] - norm[p - 1];
+          const gy = norm[p + sw] - norm[p - sw];
+          if ((gx < 0 ? -gx : gx) + (gy < 0 ? -gy : gy) > 68) {
+            edgePoints.push(roi.x + x * DIV, roi.y + y * DIV);
+          }
         }
-      } else {
-        const gx = Math.abs(norm[p + 1] - norm[p - 1]);
-        const gy = Math.abs(norm[p + rw] - norm[p - rw]);
-        if (gx + gy > 68) {
-          edgePoints.push([roi.x + x, roi.y + y]);
+      }
+    }
+  } else if (rawArea > 0) {
+    for (let y = eyStart; y < eyEnd; y++) {
+      const rowOff = y * sw;
+      for (let x = exStart; x < exEnd; x++) {
+        const p = rowOff + x;
+        if (mask[p] && (!mask[p - 1] || !mask[p + 1] || !mask[p - sw] || !mask[p + sw])) {
+          rawPerim++;
         }
       }
     }
   }
 
-  const bw = bx1 >= bx0 ? bx1 - bx0 + 1 : 0;
-  const bh = by1 >= by0 ? by1 - by0 + 1 : 0;
-  const moments = computeMaskMoments(mask, rw, rh, area, sumX, sumY);
+  const bwS = bx1 >= bx0 ? bx1 - bx0 + 1 : 0;
+  const bhS = by1 >= by0 ? by1 - by0 + 1 : 0;
+  const bw = bwS * DIV;
+  const bh = bhS * DIV;
+  const moments = computeMaskMoments(mask, sw, sh, rawArea, sumX, sumY, bx0, by0, bx1, by1);
+  const cxFull = moments.cx * DIV;
+  const cyFull = moments.cy * DIV;
 
   let activeTpl = templateState && templateState.mask ? templateState : null;
   let evalMask = mask;
@@ -529,55 +710,73 @@ export function evaluateFrame({
   let alignRad = 0;
 
   if (activeTpl && activeTpl.mask.length === mask.length && area > 2000 && usePoseAlign && activeTpl.cx !== undefined) {
-    const rawDiff = countMaskDiff(mask, activeTpl.mask);
-    let bestDiff = rawDiff;
+    const tplCxS = activeTpl.cx / DIV;
+    const tplCyS = activeTpl.cy / DIV;
     const dRad = normalizeRad(moments.angleRad - (activeTpl.angleRad || 0));
     const needRot = moments.orientedAspect >= 1.08 && Math.abs(dRad) >= (2 * Math.PI) / 180;
-    const needShift = Math.hypot(moments.cx - activeTpl.cx, moments.cy - activeTpl.cy) >= 2.0;
+    const needShift = Math.hypot(moments.cx - tplCxS, moments.cy - tplCyS) >= (2.0 / DIV);
 
     if (needShift || needRot) {
-      const mShift = warpMaskToTemplate(mask, rw, rh, moments.cx, moments.cy, activeTpl.cx, activeTpl.cy, 0);
-      const shiftDiff = countMaskDiff(mShift, activeTpl.mask);
-      if (shiftDiff < bestDiff * 0.85) {
-        evalMask = mShift;
-        alignUsed = true;
-        alignRad = 0;
-        bestDiff = shiftDiff;
+      const cw = sw >> 1;
+      const ch = sh >> 1;
+      const cCur = downsampleMask2x2(mask, sw, sh, pool.coarseCur);
+      if (!activeTpl._coarse || activeTpl._coarse.length !== cw * ch) {
+        activeTpl._coarse = downsampleMask2x2(activeTpl.mask, sw, sh, new Uint8Array(cw * ch));
       }
-    }
-    if (needRot) {
-      const m1 = warpMaskToTemplate(mask, rw, rh, moments.cx, moments.cy, activeTpl.cx, activeTpl.cy, dRad);
-      const d1 = countMaskDiff(m1, activeTpl.mask);
-      const m2 = warpMaskToTemplate(mask, rw, rh, moments.cx, moments.cy, activeTpl.cx, activeTpl.cy, dRad + Math.PI);
-      const d2 = countMaskDiff(m2, activeTpl.mask);
-      const mRot = d2 < d1 ? m2 : m1;
-      const rDiff = d2 < d1 ? d2 : d1;
-      const rRad = d2 < d1 ? dRad + Math.PI : dRad;
-      if (rDiff < bestDiff * 0.85) {
-        evalMask = mRot;
+      const cTpl = activeTpl._coarse;
+      let bestCoarseDiff = countMaskDiff(cCur, cTpl);
+      let candAlign = false;
+      let candRad = 0;
+
+      if (needShift || needRot) {
+        warpMaskToTemplate(cCur, cw, ch, moments.cx * 0.5, moments.cy * 0.5, tplCxS * 0.5, tplCyS * 0.5, 0, pool.coarseTmp);
+        const shiftDiff = countMaskDiff(pool.coarseTmp, cTpl);
+        if (shiftDiff < bestCoarseDiff * 0.85) {
+          candAlign = true;
+          candRad = 0;
+          bestCoarseDiff = shiftDiff;
+        }
+      }
+      if (needRot) {
+        warpMaskToTemplate(cCur, cw, ch, moments.cx * 0.5, moments.cy * 0.5, tplCxS * 0.5, tplCyS * 0.5, dRad, pool.coarseTmp);
+        const d1 = countMaskDiff(pool.coarseTmp, cTpl);
+        warpMaskToTemplate(cCur, cw, ch, moments.cx * 0.5, moments.cy * 0.5, tplCxS * 0.5, tplCyS * 0.5, dRad + Math.PI, pool.coarseTmp);
+        const d2 = countMaskDiff(pool.coarseTmp, cTpl);
+        const rDiff = d2 < d1 ? d2 : d1;
+        const rRad = d2 < d1 ? dRad + Math.PI : dRad;
+        if (rDiff < bestCoarseDiff * 0.85) {
+          candAlign = true;
+          candRad = rRad;
+          bestCoarseDiff = rDiff;
+        }
+      }
+
+      if (candAlign) {
+        evalMask = warpMaskToTemplate(mask, sw, sh, moments.cx, moments.cy, tplCxS, tplCyS, candRad, pool.warped);
         alignUsed = true;
-        alignRad = rRad;
-        bestDiff = rDiff;
+        alignRad = candRad;
       }
     }
   }
 
-  let evalPerim = perim;
-  let aspect = bw > 0 && bh > 0 ? Math.max(bw, bh) / Math.min(bw, bh) : 0;
+  let evalPerim = rawPerim * DIV;
+  let aspect = bwS > 0 && bhS > 0 ? Math.max(bwS, bhS) / Math.min(bwS, bhS) : 0;
   if (alignUsed) {
-    const mf = measureMaskFeatures(evalMask, rw, rh);
-    if (mf.perim > 0) evalPerim = mf.perim;
+    const mf = measureMaskFeatures(evalMask, sw, sh);
+    if (mf.perim > 0) evalPerim = mf.perim * DIV;
     if (mf.aspect > 0) aspect = mf.aspect;
   }
   const circularity = evalPerim > 0 ? Math.min(1.0, (4 * Math.PI * area) / (evalPerim * evalPerim)) : 0;
-  const alignedSegments = extractStraightSegments(evalMask, rw, rh);
+  const segBounds = !alignUsed && rawArea > 0 ? { bx0, by0, bx1, by1 } : null;
+  const alignedSegments = extractStraightSegments(evalMask, sw, sh, segBounds, DIV);
+  const straightness = Number((computeMaskStraightnessPx(evalMask, sw, sh, alignedSegments, DIV) * DIV).toFixed(2));
   const segments = alignUsed && activeTpl
     ? alignedSegments.map((s) => {
-        const [x1, y1] = mapPointFromTpl(s.x1, s.y1, activeTpl.cx, activeTpl.cy, moments.cx, moments.cy, alignRad);
-        const [x2, y2] = mapPointFromTpl(s.x2, s.y2, activeTpl.cx, activeTpl.cy, moments.cx, moments.cy, alignRad);
-        return { x1, y1, x2, y2 };
+        const [x1, y1] = mapPointFromTpl(s.x1, s.y1, activeTpl.cx / DIV, activeTpl.cy / DIV, moments.cx, moments.cy, alignRad);
+        const [x2, y2] = mapPointFromTpl(s.x2, s.y2, activeTpl.cx / DIV, activeTpl.cy / DIV, moments.cx, moments.cy, alignRad);
+        return { x1: x1 * DIV, y1: y1 * DIV, x2: x2 * DIV, y2: y2 * DIV };
       })
-    : alignedSegments;
+    : alignedSegments.map((s) => ({ x1: s.x1 * DIV, y1: s.y1 * DIV, x2: s.x2 * DIV, y2: s.y2 * DIV }));
 
   if (!activeTpl && area > 3200) {
     activeTpl = {
@@ -587,8 +786,8 @@ export function evaluateFrame({
       circularity,
       aspect,
       segCnt: alignedSegments.length,
-      cx: moments.cx,
-      cy: moments.cy,
+      cx: cxFull,
+      cy: cyFull,
       angleRad: moments.angleRad,
       angleDeg: (moments.angleRad * 180) / Math.PI,
     };
@@ -599,15 +798,15 @@ export function evaluateFrame({
     const diffThresh = Number(tol?.diffThresh ?? 65);
     const cellDiffRatio = Math.max(0.18, Math.min(0.75, 0.42 * (diffThresh / 65)));
     const minDefectCells = diffThresh <= 45 ? 2 : diffThresh >= 95 ? 6 : 4;
-    const cell = 24;
-    const cols = Math.floor(rw / cell);
-    const rows = Math.floor(rh / cell);
+    const cell = Math.max(6, Math.round(24 / DIV));
+    const cols = Math.floor(sw / cell);
+    const rows = Math.floor(sh / cell);
     const diffGrid = new Uint8Array(cols * rows);
     for (let cy = 0; cy < rows; cy++) {
       for (let cx = 0; cx < cols; cx++) {
         let diffPix = 0;
         for (let dy = 0; dy < cell; dy++) {
-          const off = (cy * cell + dy) * rw + cx * cell;
+          const off = (cy * cell + dy) * sw + cx * cell;
           for (let dx = 0; dx < cell; dx++) {
             if (evalMask[off + dx] !== activeTpl.mask[off + dx]) diffPix++;
           }
@@ -647,19 +846,21 @@ export function evaluateFrame({
           const rbw = (gx1 - gx0 + 1) * cell;
           const rbh = (gy1 - gy0 + 1) * cell;
           if (alignUsed) {
+            const tplCxS = activeTpl.cx / DIV;
+            const tplCyS = activeTpl.cy / DIV;
             const pts = [
-              mapPointFromTpl(rx0, ry0, activeTpl.cx, activeTpl.cy, moments.cx, moments.cy, alignRad),
-              mapPointFromTpl(rx0 + rbw, ry0, activeTpl.cx, activeTpl.cy, moments.cx, moments.cy, alignRad),
-              mapPointFromTpl(rx0, ry0 + rbh, activeTpl.cx, activeTpl.cy, moments.cx, moments.cy, alignRad),
-              mapPointFromTpl(rx0 + rbw, ry0 + rbh, activeTpl.cx, activeTpl.cy, moments.cx, moments.cy, alignRad),
+              mapPointFromTpl(rx0, ry0, tplCxS, tplCyS, moments.cx, moments.cy, alignRad),
+              mapPointFromTpl(rx0 + rbw, ry0, tplCxS, tplCyS, moments.cx, moments.cy, alignRad),
+              mapPointFromTpl(rx0, ry0 + rbh, tplCxS, tplCyS, moments.cx, moments.cy, alignRad),
+              mapPointFromTpl(rx0 + rbw, ry0 + rbh, tplCxS, tplCyS, moments.cx, moments.cy, alignRad),
             ];
-            const mx0 = Math.max(0, Math.round(Math.min(...pts.map((p) => p[0]))));
-            const my0 = Math.max(0, Math.round(Math.min(...pts.map((p) => p[1]))));
-            const mx1 = Math.min(rw, Math.round(Math.max(...pts.map((p) => p[0]))));
-            const my1 = Math.min(rh, Math.round(Math.max(...pts.map((p) => p[1]))));
+            const mx0 = Math.max(0, Math.round(Math.min(...pts.map((p) => p[0])) * DIV));
+            const my0 = Math.max(0, Math.round(Math.min(...pts.map((p) => p[1])) * DIV));
+            const mx1 = Math.min(rw, Math.round(Math.max(...pts.map((p) => p[0])) * DIV));
+            const my1 = Math.min(rh, Math.round(Math.max(...pts.map((p) => p[1])) * DIV));
             defectRects.push([roi.x + mx0, roi.y + my0, Math.max(12, mx1 - mx0), Math.max(12, my1 - my0)]);
           } else {
-            defectRects.push([roi.x + rx0, roi.y + ry0, rbw, rbh]);
+            defectRects.push([roi.x + rx0 * DIV, roi.y + ry0 * DIV, rbw * DIV, rbh * DIV]);
           }
         }
       }
@@ -690,18 +891,30 @@ export function evaluateFrame({
     } else if (Math.abs(segments.length - activeTpl.segCnt) > tol.segDiff) {
       isOk = false;
       reason = "EDGE_NG";
+    } else if (straightness > (tol.straightnessPx ?? 18.0)) {
+      isOk = false;
+      reason = "STRAIGHT_NG";
     } else if (defectRects.length > 0) {
       isOk = false;
       reason = "DEFECT_LOC";
     }
   }
 
-  const cycleMs = Math.max(4.2, performance.now() - t0 + 14.0);
+  const cycleMs = Math.max(0.4, performance.now() - t0);
+  const perf = {
+    renderMs: Number((t1 - t0).toFixed(1)),
+    getImgMs: Number((t2 - t1).toFixed(1)),
+    jsMs: Number((performance.now() - t2).toFixed(1)),
+    totalMs: Number(cycleMs.toFixed(1)),
+  };
+  if (typeof window !== "undefined") {
+    window.__visionPerf = perf;
+  }
   const throughput = 1000 / cycleMs;
   let viz3d = null;
 
   if (outCtx) {
-    viz3d = buildViz3dGrid(norm, mask, evalMask, activeTpl?.mask || null, rw, rh);
+    viz3d = buildViz3dGrid(norm, mask, evalMask, activeTpl?.mask || null, sw, sh);
     if (viewMode === "binary" || viewMode === "diff") {
       // 生成二值掩膜图或模板差分高亮图，用于直观展示底层视觉处理过程
       const visImg = outCtx.createImageData(WORK_W, WORK_H);
@@ -710,8 +923,10 @@ export function evaluateFrame({
         vd[i] = 16; vd[i + 1] = 19; vd[i + 2] = 24; vd[i + 3] = 255;
       }
       for (let y = 0; y < rh; y++) {
+        const sy = Math.min(sh - 1, Math.floor(y / DIV));
         for (let x = 0; x < rw; x++) {
-          const p = y * rw + x;
+          const sx = Math.min(sw - 1, Math.floor(x / DIV));
+          const p = sy * sw + sx;
           const outIdx = ((roi.y + y) * WORK_W + (roi.x + x)) * 4;
           if (viewMode === "binary") {
             const val = mask[p] ? 235 : 22;
@@ -730,12 +945,12 @@ export function evaluateFrame({
       }
       outCtx.putImageData(visImg, 0, 0);
     } else {
-      outCtx.putImageData(frame, 0, 0);
+      outCtx.drawImage(srcCtx.canvas, 0, 0);
     }
-    if (showEdges && viewMode === "overlay") {
+    if (showEdges && viewMode === "overlay" && edgePoints) {
       outCtx.fillStyle = "rgba(43, 180, 220, 0.85)";
       for (let i = 0; i < edgePoints.length; i += 2) {
-        outCtx.fillRect(edgePoints[i][0], edgePoints[i][1], 3, 3);
+        outCtx.fillRect(edgePoints[i], edgePoints[i + 1], 3, 3);
       }
     }
     drawCornerRoi(outCtx, roi.x, roi.y, roi.w, roi.h, useLightComp ? "#2b7de9" : "#8b93a6");
@@ -743,9 +958,9 @@ export function evaluateFrame({
     if (bw > 0) {
       outCtx.strokeStyle = isOk ? "#2ea043" : "#da3633";
       outCtx.lineWidth = 4;
-      outCtx.strokeRect(roi.x + bx0, roi.y + by0, bw, bh);
-      const mcx = roi.x + sumX / area;
-      const mcy = roi.y + sumY / area;
+      outCtx.strokeRect(roi.x + bx0 * DIV, roi.y + by0 * DIV, bw, bh);
+      const mcx = roi.x + cxFull;
+      const mcy = roi.y + cyFull;
       outCtx.strokeStyle = "#d29922";
       outCtx.lineWidth = 3;
       outCtx.beginPath();
@@ -810,8 +1025,8 @@ export function evaluateFrame({
     outCtx.fillText(`${isOk ? "OK" : "NG"} [${reason}]`, 1018, 36);
   }
 
-  const poseDx = alignUsed && activeTpl && activeTpl.cx !== undefined ? Math.round(moments.cx - activeTpl.cx) : 0;
-  const poseDy = alignUsed && activeTpl && activeTpl.cy !== undefined ? Math.round(moments.cy - activeTpl.cy) : 0;
+  const poseDx = alignUsed && activeTpl && activeTpl.cx !== undefined ? Math.round(cxFull - activeTpl.cx) : 0;
+  const poseDy = alignUsed && activeTpl && activeTpl.cy !== undefined ? Math.round(cyFull - activeTpl.cy) : 0;
   const poseDeg = alignUsed && alignRad !== 0 && activeTpl && activeTpl.angleRad !== undefined
     ? Number(((normalizeRad(moments.angleRad - activeTpl.angleRad) * 180) / Math.PI).toFixed(1))
     : 0;
@@ -824,13 +1039,14 @@ export function evaluateFrame({
     circularity,
     aspect,
     seg_cnt: segments.length,
+    straightness,
     defects: defectRects.length,
     defectRects,
     cycle_ms: cycleMs,
     throughput,
     mask,
-    cx: moments.cx,
-    cy: moments.cy,
+    cx: cxFull,
+    cy: cyFull,
     angleRad: moments.angleRad,
     angleDeg: (moments.angleRad * 180) / Math.PI,
     poseDx,
@@ -843,6 +1059,7 @@ export function evaluateFrame({
     thresh: Math.round(thresh),
     resolvedTemplate: activeTpl,
     viz3d,
+    perf,
   };
 }
 

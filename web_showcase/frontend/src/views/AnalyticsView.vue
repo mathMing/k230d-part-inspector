@@ -22,6 +22,10 @@
             <span class="kpi-label">良率</span>
             <span class="kpi-val accent">{{ yieldRate }}%</span>
           </span>
+          <span class="kpi-item" :title="cpkStats.tooltip">
+            <span class="kpi-label">Cp / Cpk</span>
+            <span class="kpi-val" :class="cpkStats.cls">{{ cpkStats.cp }} / {{ cpkStats.cpk }}</span>
+          </span>
         </div>
       </div>
       <div class="toolbar-actions">
@@ -55,7 +59,9 @@
       <div class="chart-pane">
         <div class="pane-head">
           <span class="pane-title">SPC 面积偏差控制图 (Area Deviation %)</span>
-          <span class="pane-meta">UCL +{{ areaLimitPct }}% · CL 0% · LCL -{{ areaLimitPct }}%</span>
+          <span class="pane-meta" :style="{ color: nelsonDiag.hasAlert ? '#dc2626' : '#16a34a' }">
+            {{ nelsonDiag.summary }} · UCL ±{{ areaLimitPct }}%
+          </span>
         </div>
         <div ref="spcChartEl" class="chart-canvas" />
       </div>
@@ -151,6 +157,92 @@ const avgCycle = computed(() => {
   return (sum / props.records.length).toFixed(1);
 });
 
+const devSeries = computed(() => {
+  const ordered = [...props.records].slice(0, 40).reverse();
+  const areas = ordered.map((r) => Number(r.area) || 0);
+  const okBase = ordered.find((r) => r.status === "OK" && Number(r.area) > 0);
+  const baseArea = (okBase ? Number(okBase.area) : areas.find((a) => a > 0)) || 24000;
+  return ordered.map((r, idx) => {
+    const a = areas[idx];
+    if (!a) return 0;
+    return Number((((a - baseArea) / baseArea) * 100).toFixed(2));
+  });
+});
+
+const cpkStats = computed(() => {
+  const devs = devSeries.value;
+  const limit = areaLimitPct.value;
+  if (devs.length < 2) {
+    return { cp: "--", cpk: "--", cls: "accent", tooltip: "样本不足 2 件，暂无法评估 Cpk" };
+  }
+  const okDevs = devs.filter((d) => Math.abs(d) <= limit * 1.15);
+  const arr = okDevs.length >= 2 ? okDevs : devs;
+  const mean = arr.reduce((s, v) => s + v, 0) / arr.length;
+  const variance = arr.reduce((s, v) => s + (v - mean) * (v - mean), 0) / Math.max(1, arr.length - 1);
+  const sigma = Math.max(0.25, Math.sqrt(variance));
+  const cp = (2 * limit) / (6 * sigma);
+  const cpk = Math.max(0, Math.min((limit - mean) / (3 * sigma), (mean + limit) / (3 * sigma)));
+  const cls = cpk >= 1.33 ? "ok" : cpk >= 1.0 ? "accent" : "ng";
+  const grade = cpk >= 1.33 ? "制程充裕" : cpk >= 1.0 ? "临界受控" : "能力不足";
+  return {
+    cp: cp.toFixed(2),
+    cpk: cpk.toFixed(2),
+    cls,
+    tooltip: `${grade} (sigma=${sigma.toFixed(2)}%, mu=${mean.toFixed(2)}%, USL/LSL=±${limit}%)`,
+  };
+});
+
+const nelsonDiag = computed(() => {
+  const devs = devSeries.value;
+  const limit = areaLimitPct.value;
+  if (!devs.length) {
+    return { hasAlert: false, summary: "Nelson: 待采样" };
+  }
+  let r1 = 0;
+  let r2 = false;
+  let r3 = false;
+  let posRun = 0;
+  let negRun = 0;
+  let incRun = 1;
+  let decRun = 1;
+  for (let i = 0; i < devs.length; i++) {
+    const v = devs[i];
+    if (Math.abs(v) > limit) r1++;
+    if (v > 0) {
+      posRun++;
+      negRun = 0;
+    } else if (v < 0) {
+      negRun++;
+      posRun = 0;
+    } else {
+      posRun = 0;
+      negRun = 0;
+    }
+    if (posRun >= 7 || negRun >= 7) r2 = true;
+    if (i > 0) {
+      if (v > devs[i - 1]) {
+        incRun++;
+        decRun = 1;
+      } else if (v < devs[i - 1]) {
+        decRun++;
+        incRun = 1;
+      } else {
+        incRun = 1;
+        decRun = 1;
+      }
+      if (incRun >= 6 || decRun >= 6) r3 = true;
+    }
+  }
+  const alerts = [];
+  if (r1 > 0) alerts.push(`R1超限(${r1})`);
+  if (r2) alerts.push("R2连续7点同侧");
+  if (r3) alerts.push("R3连续6点趋势");
+  return {
+    hasAlert: alerts.length > 0,
+    summary: alerts.length ? `Nelson 告警: ${alerts.join(" · ")}` : "Nelson 准则: 受控稳态",
+  };
+});
+
 const columns = [
   {
     title: "时间",
@@ -203,6 +295,12 @@ const columns = [
     key: "aspect",
     width: 80,
     render: (row) => h("span", { class: "mono-cell" }, Number(row.aspect || 0).toFixed(2)),
+  },
+  {
+    title: "直线度(px)",
+    key: "straightness",
+    width: 88,
+    render: (row) => h("span", { class: "mono-cell" }, Number(row.straightness || 0).toFixed(1)),
   },
   {
     title: "耗时 (ms)",
@@ -352,7 +450,7 @@ async function handleResetDemo() {
 }
 
 function exportCsvReport() {
-  const header = ["timestamp", "source", "status", "reason", "area", "perim", "circularity", "aspect", "cycle_ms"];
+  const header = ["timestamp", "source", "status", "reason", "area", "perim", "circularity", "aspect", "straightness", "cycle_ms"];
   const rows = props.records.map((r) =>
     header.map((k) => `"${String(r[k] ?? "").replace(/"/g, '""')}"`).join(",")
   );

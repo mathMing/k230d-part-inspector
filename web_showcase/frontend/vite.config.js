@@ -12,6 +12,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.includes("node_modules/onnxruntime-web")) {
+            return "ort-web";
+          }
           if (id.includes("node_modules/three")) {
             return "three";
           }

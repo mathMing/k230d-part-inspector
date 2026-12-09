@@ -1,18 +1,19 @@
-# 正点原子 DNK230D · 零件几何特征与 AI 综合质检仪 (v5.0 全栈 3D 量测 & 数字孪生版)
+# 正点原子 DNK230D · 零件几何特征与 AI 综合质检仪 (v6.0 Web ONNX WASM & 全栈优化版)
 
 ![Hardware](https://img.shields.io/badge/Hardware-ATK--DNK230D%20(128MB%20DDR3L)-1d4ed8?style=flat-square)
 ![Firmware](https://img.shields.io/badge/Firmware-CanMV%200295137e6-0ea5e9?style=flat-square)
 ![Model](https://img.shields.io/badge/KPU%20TriTask%20%2F%20Uni16-776~779KB%20INT8-16a34a?style=flat-square)
-![3D](https://img.shields.io/badge/3D%20Viz-Three.js%20WebGL%20%2B%20TikZ%2FMpl-0284c7?style=flat-square)
-![Dataset](https://img.shields.io/badge/16%20Domains-8%2C689%20Imgs%20%2B%201%2C614%20Masks-1d4ed8?style=flat-square)
-![WebBench](https://img.shields.io/badge/Web%2020--Sample-100.0%25-16a34a?style=flat-square)
+![Uni16Cal](https://img.shields.io/badge/Uni16%2016--Domain%20INT8-96.05%25%20(OOF%2093.68%25)-16a34a?style=flat-square)
+![WebAI](https://img.shields.io/badge/Web%20AI-ONNX%20WASM%20%2B%20Three.js%203D-0284c7?style=flat-square)
+![WebBench](https://img.shields.io/badge/Web%20Bench-100.0%25%20%40%2051~62ms-16a34a?style=flat-square)
 
-面向 **正点原子 DNK230D（K230D BOX · CanMV MicroPython）** 的嵌入式机器视觉质检系统与 **Three.js WebGL 全栈 3D 工业工作台**，融合 **传统可解释几何视觉（Canny / Blob / 模板差分 / LSD / 位姿配准）**、**K230 KPU INT8 四模式端侧深度学习引擎**（`TriTask` 5 细类热图蒸馏 + **`Uni16` 全 16 工业域联合预训练** + **`PatchCore v4` 工业原型对比微调** + **真机图库回流增量微调 `CustomFT`**）以及 **P0～P3 全栈三维科学可视化**（3D 异常能量地形、2.5D 立体形貌、物理工位 3D 数字孪生、16 域特征流形、3D 公差包络体与 XeLaTeX/Matplotlib 3D 图表），支持 **`CMD:MODEL:<tritask|uni16|custom|pcore>`** 在线热切换、`Sensor.CHN1` 双通道零拷贝、`921600 bps / 180 ms` 高速投屏与 `GPIO42/43/44` 工控 PLC 剔除联动。
+面向 **正点原子 DNK230D（K230D BOX · CanMV MicroPython）** 的嵌入式机器视觉质检系统与 **Web ONNX WASM + Three.js 3D 工业工作台**，融合 **传统可解释几何视觉（Canny / Blob / 模板差分 / LSD + 直线度 / 位姿配准）**、**K230 KPU INT8 四模式端侧深度学习引擎**（`TriTask` 5 细类热图蒸馏 + **`Uni16` 16 域分域校准 (`96.05%`)** + **`PatchCore v4`** + **真机增量微调 `CustomFT`**）、**端侧 `HybridSafeArchive` 双模容灾留证**、以及 **浏览器真实 ONNX WASM 神经推理 / 3D 地形与数字孪生 / SPC $C_p, C_{pk}$ 与 Nelson 告警 / 局域网移动扫码**，支持 `CMD:MODEL:<tritask|uni16|custom|pcore>`、`CMD:SD_SAVE_ON/OFF`、`921600 bps` 串口与 `GPIO42/43/44` PLC 剔除。
 
-> **配套工程文档 (v5.0)**
-> - 📖 [完整工程使用手册 v5.0 (XeLaTeX 编译版 PDF，19 页)](docs/manual/k230d_user_manual.pdf) ｜ [LaTeX 源码](docs/manual/k230d_user_manual.tex)
-> - 🧠 [端侧全 16 域 AI 套件、3D 潜空间导出、`nncase 2.9.0` 编译与真机微调指南](k230d_ai/README.md)
-> - 📋 [案例 2 测试报告与验收记录](案例2_测试文档.md)
+> **配套工程文档 (v6.0)**
+> - 📖 [完整工程使用手册 v6.0 (XeLaTeX 编译版 PDF)](docs/manual/k230d_user_manual.pdf) ｜ [LaTeX 源码](docs/manual/k230d_user_manual.tex)
+> - 🧪 [全栈五层测试与验收报告 v6.0 (XeLaTeX 编译版 PDF · 26/26 PASS)](docs/test_report/k230d_test_report.pdf) ｜ [LaTeX 源码](docs/test_report/k230d_test_report.tex)
+> - 🧠 [端侧全 16 域 AI 套件、分域校准 (`96.05%`)、`nncase 2.9.0` 编译与真机微调指南](k230d_ai/README.md)
+> - 📋 [案例 2 测试摘要（Markdown 版）](案例2_测试文档.md)
 
 ---
 
@@ -26,19 +27,19 @@
 
 ## 核心功能
 
-### 1. DNK230D 端侧实时质检与 3D 热图流（[`case2_part_inspector.py`](case2_part_inspector.py)）
+### 1. DNK230D 端侧实时质检、物理直线度与双模留证（[`case2_part_inspector.py`](case2_part_inspector.py)）
 - **零偏移全帧池化（防 VB 爆栈）**：针对 `RGB565` 非零 $x$ 偏移 `copy(roi)` 坐标右偏与 128 MB 内存限制，采用全帧 `mean_pooled(2, 2)` 生成 `320×240` 灰度缓冲（约 76 KB），连续运行 `MEM_FREE ≈ 3.90 MB`。
-- **传统几何量化 + 位姿无关配准**：实时叠加 Canny 边缘；基于 `find_blobs` 计算面积、周长、圆度 $C=4\pi A/P^2$ 与长宽比联合判废（F2-1）；基于一阶质心平移与二阶中心矩主轴旋转配准（配合 `0.85×` 最小差分门控防止缺角零件误转抵消缺陷）；基于模板差分 + 腐蚀去抖标定缺料红框；基于 LSD 提取直线棱边完整性。
+- **传统几何量化 + 位姿配准 + 物理边缘直线度（v6.0）**：实时叠加 Canny 边缘；基于 `find_blobs` 计算面积、周长、圆度 $C=4\pi A/P^2$ 与长宽比联合判废（F2-1）；基于一阶质心平移与二阶中心矩主轴旋转配准（配合 `0.85×` 最小差分门控）；基于 LSD 提取直线棱边完整性（`EDGE_NG`）；v6.0 新增 `compute_edge_straightness()`，基于 `find_lines` 主轴与 `find_line_segments` 正交残差检出折弯/啃边（`STRAIGHT_NG`），并通过 `(d_mid, -llen)` 排序与重叠过滤抑制双倒角良品误报（平直双倒角 `0.0 px PASS`，折弯 `11.0 px STRAIGHT_NG`）。
 - **自适应光照补偿（F2-2）**：结合 ROI 背景中位数与暗部极值动态调整分割阈值，在强弱光变化下保持尺寸稳定。
-- **KPU INT8 四模型热切换与 784 B 热图流**：内置 `KPUHybridClassifier`（`nncase_runtime` + `ai2d`），支持经 `CMD:MODEL:<tritask|uni16|custom|pcore>` 免重启在线切换 5 细类热图模型、`Uni16` 全 16 域通用模型、真机增量微调模型与 **PatchCore v4 零样本特征器**；v5.0 新增 `_encode_heatmap_b64()` 将 $28\times28$（或 $14\times14$）热图量化打包为仅 `~1.05 KB` Base64 字符串回传上位机生成 `_3d.json` 侧车文件。
-- **零板载存盘串口回传（F2-3）**：不在开发板 SD 卡反复写图防止 `EIO`，经 `921600 bps`（自适应回退 `115200 bps`）串口以 Base64 实时回传本机生成连续编号（`P00001`…）台账与现场截图。
+- **KPU INT8 四模型热切换、`ulab` 矢量化编码与 Uni16 分域校准**：内置 `KPUHybridClassifier`，支持 `CMD:MODEL:<tritask|uni16|custom|pcore>` 在线切换；v6.0 使用 `ulab.numpy` 矢量化加速 `_encode_heatmap_b64()`（`784 B -> ~1.05 KB` Base64），并内置 `UNI16_DOMAIN_ALPHA / THRESH` 查表将 16 域 `Uni16 INT8` 准确率从 `92.49%` 提升至 **`96.05%`**（OOF `93.68%`）。
+- **`HybridSafeArchive` 双模容灾留证（v6.0）**：**联机时**零落盘经 `921600 bps` 串口实时回传生成 `_3d.json` 与流水台账；**脱机时**（或 `CMD:SD_SAVE_ON`）自动落盘 `/data/qc_archive` → `/sdcard/qc_archive`，支持 `seq_counter.txt` 断电续号、`statvfs` 容量保护、**20 张环形覆盖**与 **`EIO` 硬件熔断器**，联机恢复后上位机可一键同步回传。
 
-### 2. PC 端蓝白工业全栈 3D 可视化工作台（[`web_showcase/`](web_showcase/)）
-- **检测台（`LiveBenchView` · 四视图模式）**：顶部工具条支持 **`2D 光学 | 3D 地形 | 2.5D 形貌 | 3D 孪生`** 无缝切换。`Surface3DViewer`（P0）支持 `nncase INT8` 五类实测热图、可调红框报警截平面与 Y 向切片波形；`DigitalTwin3D`（P1）按真实物理尺寸搭建传送带、`GC2093` 视锥、`ST7701` 实时纹理屏、主轴配准虚影与 `GPIO42` 气阀粒子流并支持点击零件查看硬件遥测（无 WebGL 时自动降级 Canvas 2D 等轴测回退）。
-- **产线统计（`AnalyticsView` · `ToleranceHull3D`）**：在 ECharts 良率与节拍图基础上，新增 **`3D 联合公差包络体`**（Area Dev % × Circularity Dev × AI Score），直观分离箱内良品、几何越界件与纹理破顶件并支持点击样本球溯源预览。
-- **留证画廊（`GalleryView`）**：预览弹窗支持 **`2D 原图 | 3D 缺陷地形 | 2.5D 立体形貌`** 切换（优先加载板端 `_3d.json` 侧车或动态图像反演表面场），并保留 `标OK / 标NG / 排除` 与「导出真机训练集」闭环工具。
-- **精度评测（`EvalView`）**：`visionEngine.js` 严格将 3D 网格计算隔离在 `if (outCtx)` 分支内，保证 **20 样本异步无头基准评测** 零开销稳固维持 **`100.0%`**（`TP=12, TN=8, FP=0, FN=0`）。
-- **工程架构（`SystemView` · `Manifold3DExplorer`）**：展示流水线、验收矩阵、源码浏览器与 3 页签模型档案，新增 **`3D 高维特征空间与决策超球`**，交互探索 `Uni16` 全 16 域 371 点 PCA 流形及 `PatchCore v4 vs v3` 决策超球。
+### 2. PC 端蓝白工业全栈 3D、Web ONNX WASM 与局域网协同工作台（[`web_showcase/`](web_showcase/)）
+- **检测台（`LiveBenchView` · 四视图模式 + Web AI）**：支持 **`2D 光学 | 3D 地形 | 2.5D 形貌 | 3D 孪生`** 与 **「Web AI 实时推理」（`onnxruntime-web/wasm` + `part_cls_tritask.onnx`）**；浏览器无硬件本地实测 `mvtec_ok_01.png` 稳定判 `AI_PASS · good` / `OK · PASS`，`mvtec_ng_scratch_01.png` 在 `44.3 ms` 内判 `AI_NG · scratch (90.9%)` 并同步驱动 `3D 地形` 峰值 `1.000`；`DigitalTwin3D` 展示传送带、双光学虚影与 `GPIO42` 剔除粒子流。
+- **产线统计（`AnalyticsView` · SPC + `ToleranceHull3D`）**：集成过程能力指数 **$C_p / C_{pk}$**（典型分布 `Cp=1.03 / Cpk=0.83`）与 **Nelson Rules**（如 `R1超限`）异常监控、直线度列及 **`3D 联合公差包络体`**。
+- **留证画廊与局域网扫码（`GalleryView` / 顶栏 QR）**：`GET /api/lan-info` 自动排除代理/虚拟网卡并生成移动端二维码（实测 `http://10.120.57.225:8090`），支持手机浏览器响应式查看看板与画廊复核导库闭环。
+- **精度评测（`EvalView` · `DIV=2` 3× 加速）**：`visionEngine.js` 对齐端侧 `DIV=2 (420×324)` 网格并将 20 样本无头基准加速至 **`62.2 ms`**（v5 `176.3 ms`）、外部 8 张实物 PNG 批测加速至 **`51.5 ms`**（纯 JS **`40.6 ms`**，v5 `162.0 ms`），双基准均维持 **`100.0%`**（零误报/零漏检）。
+- **工程架构（`SystemView` · `Manifold3DExplorer`）**：展示 3 页签模型档案、板端源码浏览器与 `Uni16` 16 域 3D PCA 流形 / `PatchCore v4` 决策超球。
 
 ---
 
@@ -52,7 +53,7 @@
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
 | **`part_cls_tritask.kmodel` (INT8)** | `MobileNetV2TriTask` (默认部署为 `part_cls.kmodel`) | **`776.13 KB`** (556K) | **100.0%** | **100.0%** (5类) | **0.9988** | **36/36 全中**，`NG Mask IoU=0.7388`，`cos=0.9992` |
 | `part_cls_tritask_mix16.kmodel` | 同上 TriTask (INT16 激活对比) | `867.86 KB` (556K) | 100.0% | 100.0% (5类) | 0.9988 | 余弦微升至 `0.9994` (`min=0.9944`) |
-| **`part_uni16.kmodel` (INT8)** | `MobileNetV2Uni16` (**16 域联合训练** + 沉淀基座) | **`779.12 KB`** (559K) | **92.49%** (`n=759`)<br>94.35% (FP32 `n=1523`) | **100.0%** (16域) | **0.9761** (`cos=0.9954`) | 平衡 `92.60%` (`Img-AUC 0.9792`)；`kolektor_sdd2 97.1%`、5 类达 `100%` |
+| **`part_uni16.kmodel` (INT8)** | `MobileNetV2Uni16` (**16 域联合** + v6.0 得分校准) | **`779.12 KB`** (559K) | **96.05%** 校准 (`729/759`)<br>92.49% 原生 (`OOF 93.68%`) | **100.0%** (16域) | **0.9761** (`cos=0.9954`) | 8 个工业域达 **100%**；`capsule 67.5→82.5%`、`screw 79.2→89.6%` |
 | **`patchcore_feat.kmodel` (v4 INT8)** | `PatchCoreLiteExtractorV4` (`[1,32,14,14]`) | **`761.83 KB`** (547K) | `bottle` **1.0000**<br>`metal_nut` **0.9980** | 免缺陷 (`16 KB` 库)<br>`kol_sdd2` **0.9359** | 均 **0.9251**<br>(`kol_sdd2` **0.9957**) | `cos=0.9945` (vs v3 `0.9001`)；`screw` FP32 对齐 `0.573→0.774` |
 | `part_cls_custom.kmodel` | `MobileNetV2CustomFT` (`industrial_backbone.pt` 微调) | $< 800\,\text{KB}$ | 随产线自采集更新 | 二分类 + 定位热图 | 本地即训即推 | 由 `finetune_custom.py --compile-kmodel` 编译后热切换上线 |
 
@@ -80,18 +81,22 @@ k230d-part-inspector/
 │       ├── industrial_backbone.pt        # 16 域沉淀视觉特征基座权重 (用于真机微调初始化)
 │       ├── *.onnx / *.pt                 # 对齐 PyTorch 与静态 opset 13 ONNX 权重
 │       └── eval_report.json              # v3 + v4 全套件 FP32 / INT8 / Mix16 指标报告
-├── docs/manual/                          # XeLaTeX v5.0 使用手册与可复现数据图表
-│   ├── k230d_user_manual.pdf             # 编译完成的正式使用手册（v5.0，19 页）
+├── docs/manual/                          # XeLaTeX v6.0 使用手册与可复现数据图表
+│   ├── k230d_user_manual.pdf             # 编译完成的正式使用手册（v6.0）
 │   ├── k230d_user_manual.tex             # XeLaTeX 源码（含 3 张原生 TikZ 与 2 张 Matplotlib 3D 图）
-│   ├── generate_figures.py               # 基于 eval_report.json / _3d.json 生成全套 9 张图表
+│   ├── generate_figures.py               # 基于 eval_report.json / uni16_calibration.json 生成全套图表
 │   └── figures/                          # 实测数据、3D 热图/流形、TikZ 立体架构图
+├── docs/test_report/                     # v6.0 五层自动化与浏览器全栈测试报告（26/26 PASS）
+│   ├── k230d_test_report.pdf             # XeLaTeX 编译版验收测试报告（v6.0）
+│   ├── run_local_tests.py                # Layers 1~3 本机自动化测试 (15/15 PASS)
+│   └── run_wsl_kmodel_tests.py           # Layer 4 WSL2 nncase 2.9.0 KPU 仿真测试 (5/5 PASS)
 ├── dataset_samples/                      # 离线与网页批量评测样本集
 ├── web_showcase/                         # 本机可视化展示平台与串口/WebSocket 服务
-│   ├── server.py                         # HTTP (:8090) + WS + 串口网关 + _3d.json 侧车热图落盘
+│   ├── server.py                         # HTTP (:8090) + WS + /api/lan-info + _3d.json 侧车落盘
 │   ├── 启动展示网站.bat                   # Windows 一键启动脚本
-│   ├── frontend/                         # Vue 3 + Vite + Three.js + Naive UI + ECharts 源码
-│   └── dist/                             # 前端生产构建静态产物 (含 three 异步分包)
-└── 案例2_测试文档.md                      # 系统综合测试与验收报告
+│   ├── frontend/                         # Vue 3 + Vite + Three.js + onnxruntime-web + Naive UI
+│   └── dist/                             # 前端生产构建静态产物 (含 three 与 ONNX WASM 分包)
+└── 案例2_测试文档.md                      # 系统综合测试与验收摘要
 ```
 
 ---

@@ -1,0 +1,110 @@
+{
+  "nncase_version": "2.9.0",
+  "samples_count": 16,
+  "kmodel_audit": [
+    {
+      "file": "part_cls.kmodel",
+      "size_kb": 776.13,
+      "under_1536kb": true,
+      "outputs": 3
+    },
+    {
+      "file": "part_cls_tritask.kmodel",
+      "size_kb": 776.13,
+      "under_1536kb": true,
+      "outputs": 3
+    },
+    {
+      "file": "part_cls_tritask_mix16.kmodel",
+      "size_kb": 867.86,
+      "under_1536kb": true,
+      "outputs": 3
+    },
+    {
+      "file": "part_uni16.kmodel",
+      "size_kb": 779.12,
+      "under_1536kb": true,
+      "outputs": 3
+    },
+    {
+      "file": "patchcore_feat.kmodel",
+      "size_kb": 761.83,
+      "under_1536kb": true,
+      "outputs": 1
+    }
+  ],
+  "tritask_int8": {
+    "id": "TC-KPU-02",
+    "kmodel": "part_cls_tritask.kmodel",
+    "size_kb": 776.13,
+    "samples": 16,
+    "bin_acc_pct": 100.0,
+    "sub_acc_pct": 100.0,
+    "cos_bin_mean": 0.999,
+    "cos_aux_mean": 0.9911,
+    "cos_map_mean": 0.9954,
+    "cos_overall_mean": 0.9952,
+    "cos_overall_min": 0.9781,
+    "ok_peak_mean": 0.3579,
+    "ng_peak_mean": 1.0,
+    "subtype_peak_mean": {
+      "good": 0.3579,
+      "bent": 1.0,
+      "color": 1.0,
+      "flip": 1.0,
+      "scratch": 0.9999
+    },
+    "avg_sim_ms": 2771.56
+  },
+  "tritask_mix16": {
+    "id": "TC-KPU-03",
+    "kmodel": "part_cls_tritask_mix16.kmodel",
+    "size_kb": 867.86,
+    "samples": 16,
+    "bin_acc_pct": 100.0,
+    "sub_acc_pct": 100.0,
+    "cos_bin_mean": 0.9992,
+    "cos_aux_mean": 0.9947,
+    "cos_map_mean": 0.9963,
+    "cos_overall_mean": 0.9967,
+    "cos_overall_min": 0.986,
+    "ok_peak_mean": 0.3299,
+    "ng_peak_mean": 1.0,
+    "subtype_peak_mean": {
+      "good": 0.3299,
+      "bent": 1.0,
+      "color": 1.0,
+      "flip": 1.0,
+      "scratch": 0.9999
+    },
+    "avg_sim_ms": 4579.85
+  },
+  "uni16_int8": {
+    "id": "TC-KPU-04",
+    "kmodel": "part_uni16.kmodel",
+    "size_kb": 779.12,
+    "samples": 16,
+    "bin_acc_pct": 93.8,
+    "cal_acc_pct": 93.8,
+    "dom_acc_pct": 100.0,
+    "cos_overall_mean": 0.9944,
+    "ok_peak_mean": 0.2128,
+    "ng_peak_mean": 0.9521,
+    "avg_sim_ms": 2769.8,
+    "full_16dom_raw_pct": 92.49,
+    "full_16dom_cal_pct": 96.05,
+    "full_16dom_cv5_pct": 93.68
+  },
+  "patchcore_int8": {
+    "id": "TC-KPU-05",
+    "kmodel": "patchcore_feat.kmodel",
+    "size_kb": 761.83,
+    "samples": 16,
+    "cos_feat_mean": 0.9975,
+    "cos_feat_min": 0.982,
+    "ok_top5_cos_dist": 0.0059,
+    "ng_top5_cos_dist": 1.5375,
+    "separation_margin": 1.5316,
+    "avg_sim_ms": 2579.92
+  }
+}

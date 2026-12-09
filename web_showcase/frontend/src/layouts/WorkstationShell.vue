@@ -41,6 +41,9 @@
         >
           {{ streamStatus.running ? `断开 (${streamStatus.rx_count})` : `连接 (${selectedPort})` }}
         </n-button>
+        <n-button size="tiny" @click="openLanModal">
+          局域网扫码
+        </n-button>
         <n-popconfirm positive-text="确认清空" negative-text="取消" @positive-click="$emit('clear-all')">
           <template #trigger>
             <n-button size="tiny">清空记录</n-button>
@@ -71,6 +74,26 @@
       </main>
     </div>
 
+    <!-- 局域网手机扫码看板弹窗 -->
+    <n-modal v-model:show="lanModalOpen" preset="card" title="局域网手机实时看板 (Wi-Fi / ZeroTier)" style="width: 540px; max-width: 95vw">
+      <div v-if="lanLoading" class="lan-loading">正在探测本机局域网接口...</div>
+      <div v-else class="lan-modal-body">
+        <div class="lan-qr-grid">
+          <div v-for="item in qrCards" :key="item.url" class="lan-qr-card">
+            <div class="lan-card-head">
+              <span class="lan-kind" :class="item.kind">{{ item.label }}</span>
+            </div>
+            <img v-if="item.qrDataUrl" :src="item.qrDataUrl" alt="LAN QR Code" class="lan-qr-img" />
+            <div class="lan-url mono">{{ item.url }}</div>
+            <n-button size="tiny" type="primary" secondary @click="copyUrl(item.url)">复制网址</n-button>
+          </div>
+        </div>
+        <div v-if="lanInfo?.firewall_hint" class="lan-hint">
+          {{ lanInfo.firewall_hint }}
+        </div>
+      </div>
+    </n-modal>
+
     <!-- 底部状态栏 -->
     <footer class="ws-statusbar">
       <div class="sb-left">
@@ -93,8 +116,10 @@
 </template>
 
 <script setup>
-import { watch } from "vue";
+import { ref, watch } from "vue";
 import { useMessage } from "naive-ui";
+import QRCode from "qrcode";
+import { inspectorApi } from "../api/inspector";
 
 const props = defineProps({
   activeTab: { type: String, required: true },
@@ -111,6 +136,49 @@ const props = defineProps({
 defineEmits(["update:activeTab", "toggle-poll", "toggle-stream", "clear-all", "update:selectedPort", "refresh-ports"]);
 
 const message = useMessage();
+const lanModalOpen = ref(false);
+const lanLoading = ref(false);
+const lanInfo = ref(null);
+const qrCards = ref([]);
+
+async function openLanModal() {
+  lanModalOpen.value = true;
+  lanLoading.value = true;
+  try {
+    const info = await inspectorApi.getLanInfo();
+    lanInfo.value = info;
+    const candidates = (info?.urls || []).filter((u) => u.kind !== "local");
+    const list = candidates.length ? candidates : (info?.urls || []);
+    const built = [];
+    for (const item of list.slice(0, 2)) {
+      let qrDataUrl = "";
+      try {
+        qrDataUrl = await QRCode.toDataURL(item.url, {
+          width: 196,
+          margin: 1,
+          color: { dark: "#0f172a", light: "#ffffff" },
+        });
+      } catch {
+        qrDataUrl = "";
+      }
+      built.push({ ...item, qrDataUrl });
+    }
+    qrCards.value = built;
+  } catch (err) {
+    message.error("获取局域网地址失败: " + (err?.message || "网络异常"));
+  } finally {
+    lanLoading.value = false;
+  }
+}
+
+async function copyUrl(url) {
+  try {
+    await navigator.clipboard.writeText(url);
+    message.success("已复制: " + url);
+  } catch {
+    message.info(url);
+  }
+}
 
 watch(
   () => props.toast?.id,
@@ -316,5 +384,97 @@ const navItems = [
   width: 6px;
   height: 6px;
   border-radius: 50%;
+}
+
+.lan-loading {
+  padding: 20px;
+  text-align: center;
+  color: #475569;
+  font-size: 13px;
+}
+
+.lan-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lan-qr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.lan-qr-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  background: #f4f7fc;
+  border: 1px solid #d5dfee;
+  border-radius: 2px;
+}
+
+.lan-card-head {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.lan-kind.lan { color: #1d4ed8; }
+.lan-kind.vpn { color: #0369a1; }
+
+.lan-qr-img {
+  width: 176px;
+  height: 176px;
+  border: 1px solid #cbd7ea;
+  background: #ffffff;
+  padding: 4px;
+}
+
+.lan-url {
+  font-size: 12px;
+  color: #0f172a;
+  word-break: break-all;
+  text-align: center;
+}
+
+.lan-hint {
+  font-size: 12px;
+  color: #475569;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  padding: 8px 10px;
+  border-radius: 2px;
+}
+
+@media (max-width: 900px) {
+  .ws-titlebar {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+  }
+  .ws-subtitle { display: none; }
+  .ws-cmd-group { flex-wrap: wrap; }
+  .ws-body { flex-direction: column; }
+  .ws-sidebar {
+    width: 100%;
+    flex-direction: row;
+    border-right: none;
+    border-bottom: 1px solid #d5dfee;
+    padding: 2px 6px;
+    overflow-x: auto;
+  }
+  .nav-btn {
+    flex-direction: row;
+    padding: 6px 10px;
+    border-left: none;
+    border-bottom: 2px solid transparent;
+  }
+  .nav-btn.active {
+    border-left-color: transparent;
+    border-bottom-color: #1d4ed8;
+  }
 }
 </style>

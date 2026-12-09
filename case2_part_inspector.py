@@ -69,6 +69,7 @@ CONFIG = {
     "tol_circularity_diff": 0.18,
     "tol_aspect_diff": 0.20,
     "tol_seg_count_diff": 3,
+    "tol_straightness_px": 8.0,     # 直线棱边最大正交弓高/偏离阈值 (全分辨率 px)
     "min_seg_length_small": 10,     # 2x2 缩放后等价于原图 20 像素
 
     # 缺料/异物模板差分定位阈值
@@ -80,7 +81,8 @@ CONFIG = {
     "align_min_aspect": 1.08,
     "align_min_angle_deg": 2.0,
 
-    # 本机回传防抖配置（不再在板端存储图片，全部经串口传回本机保存）
+    # 双模安全留证配置（联机走 921600 串口零写盘；脱机走 /data 或 /sdcard 20 张环形淘汰 + EIO 熔断）
+    "sd_max_images": 20,
     "ng_save_cooldown_ms": 3000,
     "jpg_quality": 45,
     "preview_interval_ms": 650,     # 网页端实时投屏预览间隔（160x120 轻量图 ~2.5KB）
@@ -105,14 +107,96 @@ CONFIG = {
 
 
 # ==============================================================================
-# 2. 串口回传与唯一流水号管理（F2-3：不写板载存储，全部传回本机）
+# 2. 双模自适应安全留证引擎（联机纯串口零写盘 + 脱机环形淘汰 + EIO 熔断）
 # ==============================================================================
-class HostStreamArchive:
-    """不占用板载存储写图，维护唯一流水号并将质检指标 + JPEG 图像经串口传回本机。"""
+class HybridSafeArchive:
+    """
+    双模故障安全留证管理器：
+      - 联机模式（收到上位机 CMD 或 start_seq > 1）：零写盘，通过 921600bps 串口传回 PC；
+      - 脱机独立运行模式：探测 /data/qc_archive -> /sdcard/qc_archive，seq_counter.txt 断电续号，
+        os.statvfs 容量守卫 + 最多保留 sd_max_images(20) 张滚动淘汰 + OSError/EIO 瞬时熔断防爆栈。
+    """
 
-    def __init__(self, start_seq=1):
-        self.seq_id = start_seq
+    CSV_HEADER = (
+        "seq_id,part_code,tick_ms,status,reason,area,perim,circularity,aspect,"
+        "seg_cnt,straightness,defects,cycle_ms,pose_dx,pose_dy,pose_deg,"
+        "ai_label,ai_conf,ai_subtype,anomaly_score,ai_mode\n"
+    )
+
+    def __init__(self, start_seq=1, host_connected=None, archive_roots=None):
+        self.seq_id = int(start_seq)
         self.tx_count = 0
+        self.host_connected = bool(self.seq_id > 1) if host_connected is None else bool(host_connected)
+        self.force_sd_save = False
+        self.disk_circuit_broken = False
+        self.archive_dir = None
+        self.saved_imgs = []
+        self.archive_roots = list(archive_roots) if archive_roots else ["/data/qc_archive", "/sdcard/qc_archive"]
+        self._probe_local_storage()
+
+    def _probe_local_storage(self):
+        for root in self.archive_roots:
+            try:
+                norm_root = root.replace("\\", "/")
+                parent = norm_root.rsplit("/", 1)[0] or "/"
+                try:
+                    os.listdir(parent)
+                except Exception:
+                    continue
+                for sub in (root, root + "/images"):
+                    try:
+                        os.mkdir(sub)
+                    except OSError:
+                        pass
+                seq_file = root + "/seq_counter.txt"
+                try:
+                    with open(seq_file, "r") as sf:
+                        last_val = int(sf.read().strip() or "0")
+                        if not self.host_connected and last_val >= self.seq_id:
+                            self.seq_id = last_val + 1
+                except Exception:
+                    pass
+                try:
+                    existing = [fn for fn in os.listdir(root + "/images") if fn.lower().endswith(".jpg")]
+                    existing.sort()
+                    self.saved_imgs = existing
+                except Exception:
+                    self.saved_imgs = []
+                csv_path = root + "/qc_log.csv"
+                need_hdr = False
+                try:
+                    st = os.stat(csv_path)
+                    if st[6] == 0:
+                        need_hdr = True
+                except OSError:
+                    need_hdr = True
+                if need_hdr:
+                    with open(csv_path, "w") as cf:
+                        cf.write(self.CSV_HEADER)
+                self.archive_dir = root
+                return
+            except Exception:
+                continue
+
+    def _has_free_space(self, min_bytes=2 * 1024 * 1024):
+        if not self.archive_dir or not hasattr(os, "statvfs"):
+            return True
+        try:
+            st = os.statvfs(self.archive_dir)
+            free_bytes = int(st[0]) * int(st[3])
+            return free_bytes >= min_bytes
+        except Exception:
+            return True
+
+    def notify_host_cmd(self):
+        self.host_connected = True
+
+    def mode_tag(self):
+        if self.disk_circuit_broken and (self.force_sd_save or not self.host_connected):
+            return "SD_ERR"
+        if self.force_sd_save or (not self.host_connected and self.archive_dir):
+            return "SD_RING"
+        return "PC_STREAM"
 
     def next_part_code(self):
         sid = self.seq_id
@@ -120,15 +204,61 @@ class HostStreamArchive:
         self.seq_id += 1
         return sid, code
 
+    def _evict_oldest_if_needed(self, max_imgs):
+        while len(self.saved_imgs) > max_imgs:
+            old_name = self.saved_imgs.pop(0)
+            try:
+                os.remove(self.archive_dir + "/images/" + old_name)
+            except Exception:
+                pass
+
+    def _write_local_ring(self, sid, part_code, tick_ms, status, reason, metrics, jpg_bytes):
+        if self.disk_circuit_broken or not self.archive_dir:
+            return False
+        try:
+            max_imgs = max(1, int(CONFIG.get("sd_max_images", 20)))
+            if jpg_bytes is not None:
+                if not self._has_free_space():
+                    self._evict_oldest_if_needed(max(0, len(self.saved_imgs) - 2))
+                if self._has_free_space():
+                    img_name = "{}_{}.jpg".format(part_code, status)
+                    with open(self.archive_dir + "/images/" + img_name, "wb") as jf:
+                        jf.write(jpg_bytes)
+                    self.saved_imgs.append(img_name)
+                    self._evict_oldest_if_needed(max_imgs)
+
+            csv_line = (
+                "{},{},{},{},{},{},{},{:.3f},{:.3f},{},{:.2f},{},{:.1f},{},{},{:.1f},{},{:.3f},{},{:.3f},{}\n"
+            ).format(
+                sid, part_code, tick_ms, status, reason,
+                int(metrics.get("area", 0)), int(metrics.get("perim", 0)),
+                float(metrics.get("circularity", 0.0)), float(metrics.get("aspect", 0.0)),
+                int(metrics.get("seg_cnt", 0)), float(metrics.get("straightness", 0.0)),
+                int(metrics.get("defect_cnt", 0)), float(metrics.get("cycle_ms", 0.0)),
+                int(metrics.get("pose_dx", 0)), int(metrics.get("pose_dy", 0)),
+                float(metrics.get("pose_deg", 0.0)), str(metrics.get("ai_label", "GEO_ONLY")),
+                float(metrics.get("ai_conf", 0.0)), str(metrics.get("ai_subtype", "NONE")),
+                float(metrics.get("anomaly_score", 0.0)), str(metrics.get("ai_mode", "TRITASK")),
+            )
+            with open(self.archive_dir + "/qc_log.csv", "a") as cf:
+                cf.write(csv_line)
+            with open(self.archive_dir + "/seq_counter.txt", "w") as sf:
+                sf.write(str(sid))
+            return True
+        except Exception:
+            self.disk_circuit_broken = True
+            return False
+
     def send_record_to_host(self, img_to_send, metrics, reason):
-        """将当前帧压缩为 JPEG 并连同量化指标经串口传回本机保存。"""
+        """将当前帧压缩为 JPEG 并连同量化指标经串口传回本机保存，脱机时执行安全环形落盘。"""
         sid, part_code = self.next_part_code()
-        status = "OK" if metrics["is_ok"] else "NG"
+        status = "OK" if metrics.get("is_ok", False) else "NG"
+        tick_ms = time.ticks_ms() if hasattr(time, "ticks_ms") else int(time.time() * 1000)
 
         meta = {
             "seq_id": sid,
             "part_code": part_code,
-            "tick_ms": time.ticks_ms(),
+            "tick_ms": tick_ms,
             "status": status,
             "reason": reason,
             "area": metrics["area"],
@@ -136,6 +266,7 @@ class HostStreamArchive:
             "circularity": round(metrics["circularity"], 3),
             "aspect": round(metrics["aspect"], 3),
             "seg_cnt": metrics["seg_cnt"],
+            "straightness": round(float(metrics.get("straightness", 0.0)), 2),
             "defects": metrics["defect_cnt"],
             "cycle_ms": round(metrics["cycle_ms"], 1),
             "pose_dx": int(metrics.get("pose_dx", 0)),
@@ -150,31 +281,46 @@ class HostStreamArchive:
             "ai_heat_boxes": metrics.get("ai_heat_boxes", []),
             "ai_heatmap_shape": metrics.get("ai_heatmap_shape", []),
             "ai_heatmap_b64": str(metrics.get("ai_heatmap_b64", "")),
+            "storage_mode": self.mode_tag(),
         }
 
         b64_str = ""
+        jpg_bytes = None
         tx_img = None
         jpg_img = None
-        try:
-            # 先降采样到 320x240 再压缩 JPEG（仅 ~6KB），避免直接压缩 VB 原图卡顿或爆栈
-            tx_img = img_to_send.mean_pooled(2, 2)
-            jpg_img = tx_img.compressed(quality=CONFIG["jpg_quality"])
-            del tx_img
-            tx_img = None
-            b64_str = ubinascii.b2a_base64(jpg_img).decode("ascii").replace("\n", "").replace("\r", "")
-        except Exception as e:
-            print("JPEG compress note:", e)
-        finally:
-            if tx_img is not None:
+        if img_to_send is not None:
+            try:
+                # 先降采样到 320x240 再压缩 JPEG（仅 ~6KB），避免直接压缩 VB 原图卡顿或爆栈
+                tx_img = img_to_send.mean_pooled(2, 2)
+                jpg_img = tx_img.compressed(quality=CONFIG["jpg_quality"])
                 del tx_img
-            if jpg_img is not None:
-                del jpg_img
-            gc.collect()
+                tx_img = None
+                try:
+                    jpg_bytes = jpg_img.to_bytes() if hasattr(jpg_img, "to_bytes") else bytes(jpg_img)
+                except Exception:
+                    jpg_bytes = jpg_img
+                b64_str = ubinascii.b2a_base64(jpg_img).decode("ascii").replace("\n", "").replace("\r", "")
+            except Exception as e:
+                print("JPEG compress note:", e)
+            finally:
+                if tx_img is not None:
+                    del tx_img
+                if jpg_img is not None:
+                    del jpg_img
+                gc.collect()
+
+        should_write_sd = (self.force_sd_save or (not self.host_connected)) and (not self.disk_circuit_broken)
+        if should_write_sd and self.archive_dir:
+            self._write_local_ring(sid, part_code, tick_ms, status, reason, metrics, jpg_bytes)
+            meta["storage_mode"] = self.mode_tag()
 
         # 输出单行协议帧，供本机接收端 (server.py) 实时解析并保存至本机硬盘
         print("__PC_ARCHIVE__:" + ujson.dumps(meta) + "__IMG_B64__:" + b64_str + "__END__")
         self.tx_count += 1
         return part_code
+
+    def save_record(self, img_to_send, metrics, reason):
+        return self.send_record_to_host(img_to_send, metrics, reason)
 
     def send_preview_to_host(self, img_to_send):
         """发送 160x120 低带宽缩略图用于网页端实时投屏预览。"""
@@ -195,6 +341,9 @@ class HostStreamArchive:
             if jpg_img is not None:
                 del jpg_img
             gc.collect()
+
+
+HostStreamArchive = HybridSafeArchive
 
 
 # ==============================================================================
@@ -339,6 +488,10 @@ class KPUHybridClassifier:
         "HAZELNUT", "LEATHER", "METAL_NUT", "PILL", "SCREW",
         "TILE", "TOOTHBRUSH", "TRANSISTOR", "WOOD", "ZIPPER", "KOLEKTOR",
     )
+    # WSL2 nncase 2.9.0 INT8 (759 frames) 标定出的 16 域融合系数与阈值:
+    # fused = alpha * p_ng + (1 - alpha) * max_map_v < thresh
+    UNI16_DOMAIN_ALPHA = (1.0, 1.0, 0.35, 0.35, 0.5, 1.0, 1.0, 0.35, 0.65, 0.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
+    UNI16_DOMAIN_THRESH = (0.83, 0.76, 0.21, 0.5, 0.49, 0.5, 0.5, 0.3, 0.54, 0.6, 0.5, 0.5, 0.54, 0.5, 0.5, 0.55)
 
     def __init__(self, kmodel_path, pcore_path=None):
         self.tritask_path = kmodel_path
@@ -621,8 +774,17 @@ class KPUHybridClassifier:
         return boxes, max_score
 
     def _encode_heatmap_b64(self, grid_2d, gh, gw):
-        """将 float 异常热图量化为 uint8 字节并转 Base64 (28x28 仅 784 B)，供 PC 3D 地形渲染。"""
+        """将 float 异常热图量化为 uint8 字节并转 Base64 (28x28 仅 784 B)，优先使用 ulab.numpy 向量化执行。"""
         try:
+            np_mod = getattr(self, "np", None)
+            if np_mod is not None:
+                try:
+                    arr = np_mod.array(grid_2d)
+                    u8 = np_mod.array(np_mod.clip(arr * 255.0 + 0.5, 0.0, 255.0), dtype=np_mod.uint8)
+                    raw = u8.tobytes() if hasattr(u8, "tobytes") else bytes(bytearray(u8.flatten()))
+                    return ubinascii.b2a_base64(raw).decode("ascii").replace("\n", "").replace("\r", "")
+                except Exception:
+                    pass
             buf = bytearray(gh * gw)
             idx = 0
             for r in range(gh):
@@ -768,7 +930,8 @@ class KPUHybridClassifier:
                     if float(sub_logits[idx]) > best_v:
                         best_v = float(sub_logits[idx])
                         best_i = idx
-                if len(sub_logits) == 16 and best_i < len(self.DOMAINS16):
+                is_uni16 = (len(sub_logits) == 16 and best_i < len(self.DOMAINS16))
+                if is_uni16:
                     ai_subtype = self.DOMAINS16[best_i]
                 elif len(sub_logits) == 2:
                     ai_subtype = "GOOD" if best_i == 0 else "DEFECT"
@@ -786,6 +949,15 @@ class KPUHybridClassifier:
                 heatmap_shape = [mh, mw]
                 heatmap_b64 = self._encode_heatmap_b64(prob_2d, mh, mw)
                 anomaly_score = max_map_v
+
+                if is_uni16 or self.active_model_key == "uni16":
+                    dom_idx = best_i if best_i < len(self.UNI16_DOMAIN_THRESH) else 0
+                    alpha = self.UNI16_DOMAIN_ALPHA[dom_idx]
+                    tau = self.UNI16_DOMAIN_THRESH[dom_idx]
+                    fused = alpha * ng_prob + (1.0 - alpha) * float(max_map_v)
+                    ai_ok = fused < tau
+                    ai_label = "AI_PASS" if ai_ok else "AI_NG"
+                    ai_conf = min(0.999, max(0.5, (1.0 - fused) if ai_ok else fused))
 
             return {
                 "ai_ok": ai_ok, "ai_label": ai_label, "ai_subtype": ai_subtype,
@@ -907,6 +1079,123 @@ def map_rect_from_centered(dx, dy, dw, dh, cx_s, cy_s, rot_deg, w_s=320, h_s=240
     return x0, y0, max(4, x1 - x0), max(4, y1 - y0)
 
 
+def _angle_diff_180(a_deg, b_deg):
+    d = abs(float(a_deg) - float(b_deg)) % 180.0
+    return 180.0 - d if d > 90.0 else d
+
+
+def compute_edge_straightness(small_gray, roi_small, seg_lines, div=2):
+    """
+    融合霍夫直线检测 (find_lines) 与局部线性段 (find_line_segments) 计算物理边缘直线度误差 (px)。
+    对每条拟合参考直线，统计共线邻近局部线段端点的最大正交偏离/弓高残差；
+    若硬件图像未产出霍夫参考线，则回退至共线聚簇主轴的端点最大正交残差。
+    """
+    if not seg_lines:
+        return 0.0
+
+    ref_axes = []
+    if small_gray is not None and hasattr(small_gray, "find_lines"):
+        try:
+            hough_lines = small_gray.find_lines(
+                roi=roi_small, threshold=1100, theta_margin=25, rho_margin=25
+            )
+            for rl in hough_lines or []:
+                if hasattr(rl, "line"):
+                    x1, y1, x2, y2 = rl.line()
+                else:
+                    x1, y1, x2, y2 = rl[0], rl[1], rl[2], rl[3]
+                x1, y1, x2, y2 = float(x1 * div), float(y1 * div), float(x2 * div), float(y2 * div)
+                dx = x2 - x1
+                dy = y2 - y1
+                llen = math.hypot(dx, dy)
+                if llen >= 1e-3:
+                    ang = (math.degrees(math.atan2(dy, dx)) + 180.0) % 180.0
+                    nx, ny = -dy / llen, dx / llen
+                    ref_axes.append((x1, y1, nx, ny, ang))
+        except Exception:
+            ref_axes = []
+
+    seg_infos = []
+    for x1, y1, x2, y2 in seg_lines:
+        dx = float(x2 - x1)
+        dy = float(y2 - y1)
+        llen = math.hypot(dx, dy)
+        if llen < 4.0:
+            continue
+        ang = (math.degrees(math.atan2(dy, dx)) + 180.0) % 180.0
+        mx = 0.5 * (x1 + x2)
+        my = 0.5 * (y1 + y2)
+        tx, ty = dx / llen, dy / llen
+        seg_infos.append((float(x1), float(y1), float(x2), float(y2), mx, my, -ty, tx, tx, ty, ang, llen))
+
+    if not seg_infos:
+        return 0.0
+
+    def _proj_span(s, x0, y0, tx0, ty0):
+        t1 = (s[0] - x0) * tx0 + (s[1] - y0) * ty0
+        t2 = (s[2] - x0) * tx0 + (s[3] - y0) * ty0
+        return (t1, t2) if t1 <= t2 else (t2, t1)
+
+    def _no_heavy_overlap(s, cluster, x0, y0, tx0, ty0):
+        a0, a1 = _proj_span(s, x0, y0, tx0, ty0)
+        la = max(1.0, a1 - a0)
+        for c in cluster:
+            b0, b1 = _proj_span(c, x0, y0, tx0, ty0)
+            ov = min(a1, b1) - max(a0, b0)
+            if ov > 0.35 * min(la, max(1.0, b1 - b0)):
+                return False
+        return True
+
+    # 若无霍夫线，基于最长的代表性线段作为共线聚类主轴
+    if not ref_axes:
+        used = [False] * len(seg_infos)
+        order = sorted(range(len(seg_infos)), key=lambda i: seg_infos[i][11], reverse=True)
+        for idx in order:
+            if used[idx]:
+                continue
+            sx1, sy1, _, _, _, _, nx, ny, tx, ty, ang, _ = seg_infos[idx]
+            ref_axes.append((sx1, sy1, nx, ny, ang))
+            used[idx] = True
+            c_seed = [seg_infos[idx]]
+            for j in order:
+                if used[j]:
+                    continue
+                if _angle_diff_180(ang, seg_infos[j][10]) <= 14.0:
+                    d_mid = abs((seg_infos[j][4] - sx1) * nx + (seg_infos[j][5] - sy1) * ny)
+                    if d_mid <= 12.0 and _no_heavy_overlap(seg_infos[j], c_seed, sx1, sy1, tx, ty):
+                        c_seed.append(seg_infos[j])
+                        used[j] = True
+
+    max_err = 0.0
+    for x0, y0, nx, ny, ang in ref_axes:
+        tx0, ty0 = ny, -nx
+        cands = []
+        for s in seg_infos:
+            if _angle_diff_180(ang, s[10]) <= 14.0:
+                d_mid = abs((s[4] - x0) * nx + (s[5] - y0) * ny)
+                if d_mid <= 12.0:
+                    cands.append((d_mid, -s[11], s))
+        cands.sort(key=lambda item: (round(item[0], 2), item[1]))
+        cluster = []
+        for _, _, s in cands:
+            if _no_heavy_overlap(s, cluster, x0, y0, tx0, ty0):
+                cluster.append(s)
+        if not cluster:
+            continue
+        dists = []
+        for s in cluster:
+            dists.append((s[0] - x0) * nx + (s[1] - y0) * ny)
+            dists.append((s[2] - x0) * nx + (s[3] - y0) * ny)
+        # 若有多段共线且沿切向接续，测正交偏置跨度或最大正交绝对残差
+        span = max(dists) - min(dists)
+        abs_dev = max(abs(d) for d in dists)
+        edge_err = max(abs_dev, 0.5 * span) if len(cluster) == 1 else max(span, abs_dev)
+        if edge_err > max_err:
+            max_err = edge_err
+
+    return round(min(99.9, max(0.0, max_err)), 2)
+
+
 def analyze_small_roi(small_gray, tpl_small, tpl_meta, roi, light_comp, align_enabled=True):
     rx, ry, rw, rh = roi
     div = CONFIG["pool_div"]
@@ -930,6 +1219,7 @@ def analyze_small_roi(small_gray, tpl_small, tpl_meta, roi, light_comp, align_en
         if s.length() >= CONFIG["min_seg_length_small"]:
             x1, y1, x2, y2 = s.line()
             seg_lines.append((x1 * div, y1 * div, x2 * div, y2 * div))
+    straightness = compute_edge_straightness(small_gray, roi_small, seg_lines, div) if main_blob is not None else 0.0
 
     area = 0
     perim = 0
@@ -1084,6 +1374,7 @@ def analyze_small_roi(small_gray, tpl_small, tpl_meta, roi, light_comp, align_en
         "aspect": aspect,
         "seg_lines": seg_lines,
         "seg_cnt": len(seg_lines),
+        "straightness": straightness,
         "defect_rects": defect_rects,
     }
 
@@ -1103,7 +1394,7 @@ def overlay_canny_from_small(raw_img, small_gray):
 def evaluate_quality(feats, tpl_meta):
     if not feats["has_part"]:
         return False, "NO_PART"
-    if len(feats["defect_rects"]) > 0:
+    if len(feats.get("defect_rects", [])) > 0:
         return False, "DEFECT_LOC"
     if tpl_meta is None:
         return True, "NO_TPL"
@@ -1120,6 +1411,8 @@ def evaluate_quality(feats, tpl_meta):
         return False, "ASPECT_NG"
     if abs(feats["seg_cnt"] - tpl_meta["seg_cnt"]) > CONFIG["tol_seg_count_diff"]:
         return False, "EDGE_NG"
+    if float(feats.get("straightness", 0.0)) - float(tpl_meta.get("straightness", 0.0)) > CONFIG.get("tol_straightness_px", 8.0):
+        return False, "STRAIGHT_NG"
     return True, "PASS"
 
 
@@ -1152,7 +1445,7 @@ def _draw_metric_bar(img, x, y, w, h, ratio_diff, max_tol):
 def overlay_results(
     disp_img, feats, tpl_meta, is_ok, reason,
     cycle_ms, throughput, light_comp, last_code, ok_cnt, ng_cnt, io_err,
-    align_enabled=True, ai_res=None
+    align_enabled=True, ai_res=None, storage_mode="PC_STREAM"
 ):
     if ai_res is None:
         ai_res = {}
@@ -1213,28 +1506,32 @@ def overlay_results(
     _draw_metric_bar(disp_img, px + 10, 184, 170, 7, feats["circularity"] - t_circ, CONFIG["tol_circularity_diff"])
     _draw_metric_bar(disp_img, px + 10, 196, 170, 5, feats["aspect"] - t_asp, CONFIG["tol_aspect_diff"])
 
-    disp_img.draw_string_advanced(px + 10, 212, 16, "棱边: {} / 标{}".format(feats["seg_cnt"], t_seg), color=(230, 235, 245))
-    _draw_metric_bar(disp_img, px + 10, 234, 170, 7, feats["seg_cnt"] - t_seg, CONFIG["tol_seg_count_diff"])
+    disp_img.draw_string_advanced(px + 10, 210, 15, "棱边: {} / 标{}".format(feats["seg_cnt"], t_seg), color=(230, 235, 245))
+    _draw_metric_bar(disp_img, px + 10, 230, 170, 6, feats["seg_cnt"] - t_seg, CONFIG["tol_seg_count_diff"])
 
-    disp_img.draw_line(px + 8, 256, px + 182, 256, color=(48, 64, 90), thickness=1)
+    str_val = float(feats.get("straightness", 0.0))
+    disp_img.draw_string_advanced(px + 10, 242, 15, "直度:{:.1f}px (≤{:.1f})".format(str_val, CONFIG["tol_straightness_px"]), color=(230, 235, 245))
+    _draw_metric_bar(disp_img, px + 10, 262, 170, 6, str_val, CONFIG["tol_straightness_px"])
+
+    disp_img.draw_line(px + 8, 276, px + 182, 276, color=(48, 64, 90), thickness=1)
     tpl_str = "模板: 已标定" if tpl_meta else "模板: 待按KEY0"
-    disp_img.draw_string_advanced(px + 10, 266, 16, tpl_str, color=(40, 225, 120) if tpl_meta else (255, 195, 40))
+    disp_img.draw_string_advanced(px + 10, 284, 15, tpl_str, color=(40, 225, 120) if tpl_meta else (255, 195, 40))
 
     lc_str = "光照:自适 配准:{}".format("开" if align_enabled else "关") if light_comp else "光照:固定 配准:{}".format("开" if align_enabled else "关")
-    disp_img.draw_string_advanced(px + 10, 290, 15, lc_str, color=(0, 225, 255) if light_comp else (160, 165, 175))
+    disp_img.draw_string_advanced(px + 10, 306, 15, lc_str, color=(0, 225, 255) if light_comp else (160, 165, 175))
 
     pose_str = "偏:{:+d},{:+d} {:.1f}d".format(int(feats.get("pose_dx", 0)), int(feats.get("pose_dy", 0)), float(feats.get("pose_deg", 0.0)))
-    disp_img.draw_string_advanced(px + 10, 314, 15, pose_str, color=(185, 210, 245))
+    disp_img.draw_string_advanced(px + 10, 328, 15, pose_str, color=(185, 210, 245))
 
     total = ok_cnt + ng_cnt
     yield_rate = (ok_cnt * 100.0 / total) if total > 0 else 100.0
-    disp_img.draw_string_advanced(px + 10, 340, 15, "OK:{} NG:{} {:.0f}%".format(ok_cnt, ng_cnt, yield_rate), color=(255, 225, 100))
+    disp_img.draw_string_advanced(px + 10, 350, 15, "OK:{} NG:{} {:.0f}%".format(ok_cnt, ng_cnt, yield_rate), color=(255, 225, 100))
     ai_str = "KPU:{}".format(
         ai_label if ai_conf <= 0 else "{}({}) {:.0f}%".format(ai_label, ai_subtype, ai_conf * 100.0)
     )
-    disp_img.draw_string_advanced(px + 10, 366, 14, ai_str, color=(120, 235, 160) if ai_label in ("AI_PASS", "PCORE_OK") else (180, 195, 220))
-    code_line = "回传: {}".format(last_code)
-    disp_img.draw_string_advanced(px + 10, 392, 15, code_line, color=(120, 230, 255))
+    disp_img.draw_string_advanced(px + 10, 372, 14, ai_str, color=(120, 235, 160) if ai_label in ("AI_PASS", "PCORE_OK") else (180, 195, 220))
+    code_line = "存[{}]: {}".format("流" if storage_mode == "PC_STREAM" else ("环" if storage_mode == "SD_RING" else "断"), last_code)
+    disp_img.draw_string_advanced(px + 10, 396, 15, code_line, color=(120, 230, 255))
 
     # 底部状态与按键栏
     disp_img.draw_rectangle(0, 434, 640, 46, color=(15, 20, 30), fill=True)
@@ -1320,6 +1617,8 @@ def main():
             raw_img = sensor.snapshot()
             roi = CONFIG["roi"]
             remote_cmd = read_remote_cmd()
+            if remote_cmd.startswith("CMD:"):
+                archive.notify_host_cmd()
             key0_pressed = (key0.value() == 0) or (remote_cmd == "CMD:K0")
 
             small_gray = build_small_gray(raw_img, light_comp)
@@ -1340,6 +1639,7 @@ def main():
                         "circularity": feats["circularity"],
                         "aspect": feats["aspect"],
                         "seg_cnt": feats["seg_cnt"],
+                        "straightness": feats.get("straightness", 0.0),
                         "cx_s": feats["cx_s"],
                         "cy_s": feats["cy_s"],
                         "angle_deg": feats["angle_deg"],
@@ -1453,6 +1753,13 @@ def main():
                 print("PLC GPIO 剔除联动: 关闭")
             elif remote_cmd == "CMD:PLC_TEST":
                 print("PLC 剔除测试脉冲:", "触发" if plc.test_pulse() else "未就绪")
+            elif remote_cmd == "CMD:SD_SAVE_ON":
+                archive.force_sd_save = True
+                archive.disk_circuit_broken = False
+                print("板端脱机环形留证: 强制开启", archive.archive_dir or "(无存储介质)")
+            elif remote_cmd == "CMD:SD_SAVE_OFF":
+                archive.force_sd_save = False
+                print("板端脱机环形留证: 自动/联机零落盘")
             elif remote_cmd.startswith("CMD:TOL:"):
                 try:
                     parts = remote_cmd[8:].split(",")
@@ -1461,6 +1768,8 @@ def main():
                         CONFIG["tol_perim_ratio"] = float(parts[1])
                         CONFIG["tol_circularity_diff"] = float(parts[2])
                         CONFIG["diff_thresh"] = int(float(parts[3]))
+                        if len(parts) >= 5:
+                            CONFIG["tol_straightness_px"] = float(parts[4])
                         print("动态公差已更新:", parts)
                 except Exception as e:
                     print("TOL parse err:", e)
@@ -1515,6 +1824,7 @@ def main():
                 "circularity": feats["circularity"],
                 "aspect": feats["aspect"],
                 "seg_cnt": feats["seg_cnt"],
+                "straightness": feats.get("straightness", 0.0),
                 "defect_cnt": len(feats["defect_rects"]) + len(ai_heat_boxes),
                 "cycle_ms": cycle_ms,
                 "pose_dx": feats.get("pose_dx", 0),
@@ -1534,7 +1844,7 @@ def main():
             overlay_results(
                 raw_img, feats, tpl_meta, is_ok, reason,
                 cycle_ms, throughput, light_comp, last_code, ok_cnt, ng_cnt, "",
-                align_enabled, ai_cache
+                align_enabled, ai_cache, archive.mode_tag()
             )
 
             now_ms = time.ticks_ms()
