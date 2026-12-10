@@ -13,7 +13,7 @@
 \usepackage{hyperref}
 
 % ==============================================================================
-% 字体与 Microsoft Edge F11 全屏配置
+% 字体与 16:9 宽屏全屏配置
 % ==============================================================================
 \setsansfont[BoldFont={Microsoft YaHei Bold},ItalicFont={Microsoft YaHei}]{Microsoft YaHei}
 \setCJKsansfont[BoldFont={Microsoft YaHei Bold},ItalicFont={Microsoft YaHei}]{Microsoft YaHei}
@@ -75,7 +75,7 @@
           \hspace{6mm}%
           {\tiny\color{brandSlate}\textbf{DNK230D 综合质检仪 v6.0} \textcolor{panelBorder}{|} \textcolor{brandBlue}{\insertsectionhead}}%
           \hfil
-          {\tiny\color{brandMuted}\texttt{16:9 · Edge F11 全屏答辩版}}%
+          {\tiny\color{brandMuted}ATK-DNK230D · 零件几何特征与 AI 综合质检仪}%
           \hspace{6mm}%
         }%
         \vspace{0.35mm}%
@@ -115,14 +115,8 @@
         \vspace{0.35mm}%
         \hbox to \paperwidth{%
           \hspace{6mm}%
-          {\tiny\color{brandMuted}正点原子 DNK230D · 案例 2 答辩演示}%
+          {\tiny\color{brandMuted}正点原子 DNK230D · 案例 2 零件几何特征综合质检仪}%
           \hfil
-          {\tiny
-            \href{http://127.0.0.1:8090/demo/index.html}{\textcolor{brandBlue}{[演示视频]}} \hspace{2.5mm}%
-            \href{http://127.0.0.1:8090/}{\textcolor{brandBlue}{[3D工作台]}} \hspace{2.5mm}%
-            \href{https://github.com/mathMing/k230d-part-inspector}{\textcolor{brandBlue}{[GitHub]}}%
-          }%
-          \hspace{3mm}%
           {\tiny\bfseries\color{brandDark}\insertframenumber\ /\ \inserttotalframenumber}%
           \hspace{6mm}%
         }%
@@ -195,7 +189,7 @@
   \hbox to \textwidth{%
     \badge{brandBlueLight}{brandBlue}{嵌入式机器视觉与端侧 AI 工程实践 · 案例 2 答辩}%
     \hfil
-    \badge{brandDark}{white}{Microsoft Edge F11 一键全屏演示 (16:9)}%
+    \badge{brandDark}{white}{ATK-DNK230D · CanMV + K230 KPU INT8}%
   }
 
   \vspace{2.2mm}
@@ -259,9 +253,9 @@
 
   \vfill
   \hbox to \textwidth{%
-    {\scriptsize\color{brandMuted}编译日期：2026-12-10 \quad|\quad 配套交付：使用手册 · 测试报告 · 答辩讲义 · 1080p 仿真演示视频}%
+    {\scriptsize\color{brandMuted}编译日期：2026-12-10 \quad|\quad 配套交付：使用手册 · 测试报告 · 答辩讲义 · 有声全链路仿真}%
     \hfil
-    {\scriptsize\color{brandBlue}\href{http://127.0.0.1:8090/demo/index.html}{[进入 Edge 演示中心]} \quad \href{http://127.0.0.1:8090/}{[3D 工作台]}}%
+    {\scriptsize\color{brandBlue}硬件：ATK-DNK230D (128\,MB DDR3L)}%
   }
 \end{frame}
 
@@ -303,7 +297,7 @@
       \begin{panelbox}[warnAmber]{04 · 视频演示、3D 工作台与开源复现（Slides 14–18）}
         \scriptsize
         \begin{itemize}\setlength{\itemsep}{0.5pt}
-          \item \textbf{1080p 全链路仿真视频}：8 章节复现端侧开机到 Web 3D 联动（Edge \code{F11}）
+          \item \textbf{1080p 有声全链路仿真}：8 工况有声仿真覆盖标定、光偏、配准、直线度与 KPU 复检
           \item \textbf{Web ONNX WASM + 扫码}：浏览器 \code{44.3 ms} 驱动 3D 地形、SPC 与手机看板
           \item \textbf{真机引脚、CMD 指令与交付}：\code{GPIO42/43} PLC、微调闭环与 GitHub 仓库
         \end{itemize}
@@ -692,28 +686,28 @@
 \end{frame}
 
 % ==============================================================================
-% Slide 14: 演示(一)：本机 1080p 全链路仿真视频与 Edge 一键全屏
+% Slide 14: 系统演示(一)：端-边全链路 8 工况有声仿真验证
 % ==============================================================================
 \section{全链路演示与真机部署}
-\begin{frame}{演示(一)：本机 1080p 全链路仿真视频与 Edge 一键全屏}{双联屏同步呈现 ST7701 640×480 板端 HUD 与 PC Web 3D/WASM 工作台}
+\begin{frame}{系统演示(一)：端-边全链路 8 工况有声仿真验证}{双联屏同步呈现 ST7701 640×480 板端 HUD、PC Web 3D/WASM 工作台与中文语音讲解}
   \centering
-  \includegraphics[width=\textwidth,height=0.45\textheight,keepaspectratio]{demo_storyboard.png}
-  \vspace{1mm}
+  \includegraphics[width=\textwidth,height=0.41\textheight,keepaspectratio]{demo_storyboard.png}
+  \vspace{0.8mm}
   \begin{columns}[T,onlytextwidth]
-    \begin{column}{0.61\textwidth}
+    \begin{column}{0.56\textwidth}
       \begin{cardbox}[brandBlue]
         \scriptsize
-        \textbf{8 章节实证演示流（\code{1920×1080 @ 30fps} · H.264 · 2.68\,MB）}：
+        \textbf{8 工况实证仿真流（\code{1920×1080 @ 30fps} · H.264+AAC · 120.13s · 6.71\,MB）}：
         \code{Ch.1} 开机与 KEY0 $\to$ \code{Ch.2} \code{-65/+65} 光偏 $\to$ \code{Ch.3} 主轴配准 $\to$ \code{Ch.4} 缺角与直线度 \code{11.0px} $\to$ \code{Ch.5} \code{TriTask} 划痕 + \code{921600bps} $\to$ \code{Ch.6} \code{HybridSafeArchive} 容灾 $\to$ \code{Ch.7} Web WASM 3D $\to$ \code{Ch.8} \code{26/26} 与 \code{DIV=2}。
       \end{cardbox}
     \end{column}
-    \begin{column}{0.37\textwidth}
-      \begin{panelbox}[okGreen]{一键启动演示（点击直达）}
+    \begin{column}{0.42\textwidth}
+      \begin{panelbox}[okGreen]{全链路有声仿真覆盖技术闭环}
         \scriptsize
-        \begin{itemize}\setlength{\itemsep}{2pt}
-          \item \href{http://127.0.0.1:8090/demo/index.html}{\textbf{\textcolor{brandBlue}{$\blacktriangleright$ Edge 演示中心 (:8090/demo/)}}}\newline
-          \textcolor{brandMuted}{\tiny 含 Ch.1–Ch.8 章节跳转与 F11 全屏}
-          \item \href{run:k230d_defense_demo.mp4}{\textbf{\textcolor{okGreen}{$\blacktriangleright$ 本地播放 (k230d\_defense\_demo.mp4)}}}
+        \begin{itemize}\setlength{\itemsep}{1pt}
+          \item 几何/光偏/配准/直线度判废（\code{DEFECT\_LOC}、\code{11.0px}、\code{GPIO42 80ms}）
+          \item KPU \code{TriTask} 划痕 \code{28×28} 热图与 \code{HybridSafeArchive} 双模容灾
+          \item 同步中文语音讲解（\code{AAC 44.1\,kHz}）与底部实时中文字幕（\code{msyh.ttc}）
         \end{itemize}
       \end{panelbox}
     \end{column}
@@ -721,9 +715,9 @@
 \end{frame}
 
 % ==============================================================================
-% Slide 15: 演示(二)：全栈 3D 工作台、Web ONNX WASM 与手机扫码
+% Slide 15: 系统演示(二)：上位机全栈 3D 量测工作台与局域网看板
 % ==============================================================================
-\begin{frame}{演示(二)：全栈 3D 工作台、Web ONNX WASM 与手机扫码}{Three.js WebGL2 数字孪生 + 浏览器实时神经推理 + SPC 统计 + 移动端联动}
+\begin{frame}{系统演示(二)：上位机全栈 3D 量测工作台与局域网看板}{Three.js WebGL2 数字孪生 + 浏览器实时神经推理 + SPC 统计 + 移动端联动}
   \begin{columns}[T,onlytextwidth]
     \begin{column}{0.72\textwidth}
       \centering
@@ -754,9 +748,9 @@
 \end{frame}
 
 % ==============================================================================
-% Slide 16: 演示(三)：DNK230D 真机引脚映射、CMD:* 指令集与微调闭环上线
+% Slide 16: 系统演示(三)：DNK230D 真机引脚映射、CMD:* 指令集与微调闭环
 % ==============================================================================
-\begin{frame}{演示(三)：DNK230D 真机引脚映射、\code{CMD:*} 指令集与微调闭环}{产线外设即插即用、在线四模型热切换与免重启增量升级}
+\begin{frame}{系统演示(三)：DNK230D 真机引脚映射、\code{CMD:*} 指令集与微调闭环}{产线外设即插即用、在线四模型热切换与免重启增量升级}
   \begin{columns}[T,onlytextwidth]
     \begin{column}{0.50\textwidth}
       \begin{panelbox}[brandBlue]{DNK230D 物理外设与 GPIO 引脚映射}
@@ -811,7 +805,7 @@
         \begin{enumerate}\setlength{\itemsep}{1.5pt}
           \item \textbf{完整工程使用手册}：\code{docs/manual/k230d\_user\_manual.pdf}（含原生 TikZ 立体架构、电路引脚与 3D 潜空间解析）。
           \item \textbf{全栈五层验收报告}：\code{docs/test\_report/k230d\_test\_report.pdf}（\code{26/26 PASS} 原始日志、混淆矩阵与边界披露）。
-          \item \textbf{16:9 答辩演示套装}：\code{docs/defense/k230d\_defense\_slides.pdf} + \code{k230d\_defense\_demo.mp4} + Edge 全屏中心。
+          \item \textbf{全链路有声仿真与自动化评测套件}：\code{docs/defense/k230d\_defense\_slides.pdf} + \code{k230d\_defense\_demo.mp4} + \code{run\_local\_tests.py} + \code{run\_wsl\_kmodel\_tests.py}。
         \end{enumerate}
       \end{panelbox}
       \vspace{1.5mm}
@@ -893,18 +887,12 @@
     \end{itemize}
   \end{panelbox}
 
-  \vspace{0.3mm}
+  \vspace{0.4mm}
   \begin{tcolorbox}[enhanced, colback=brandBlueLight, colframe=brandBlue, boxrule=0.6pt, arc=2.5pt, left=6pt, right=6pt, top=2.5pt, bottom=2.5pt]
     \centering
     {\small\bfseries\color{brandDark}感谢各位老师聆听 · 敬请批评指正（Q\&A）}\par
-    \vspace{1mm}
-    {\scriptsize
-      \href{http://127.0.0.1:8090/demo/index.html}{\badge{brandBlue}{white}{1. Edge 演示中心}} \hspace{1.2mm}
-      \href{run:k230d_defense_demo.mp4}{\badge{okGreen}{white}{2. 1080p 仿真视频}} \hspace{1.2mm}
-      \href{http://127.0.0.1:8090/}{\badge{brandDark}{white}{3. Web 3D 工作台}} \hspace{1.2mm}
-      \href{http://10.120.57.225:8090}{\badge{warnAmber}{white}{4. 局域网移动看板}} \hspace{1.2mm}
-      \href{https://github.com/mathMing/k230d-part-inspector}{\badge{brandSlate}{white}{5. GitHub 开源仓库}}
-    }
+    \vspace{0.8mm}
+    {\scriptsize\color{brandBlue}\url{https://github.com/mathMing/k230d-part-inspector}}
   \end{tcolorbox}
 \end{frame}
 

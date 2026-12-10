@@ -12,7 +12,7 @@
 > **配套工程文档 (v6.0)**
 > - 📖 [完整工程使用手册 v6.0 (XeLaTeX 编译版 PDF)](docs/manual/k230d_user_manual.pdf) ｜ [LaTeX 源码](docs/manual/k230d_user_manual.tex)
 > - 🧪 [全栈五层测试与验收报告 v6.0 (XeLaTeX 编译版 PDF · 26/26 PASS)](docs/test_report/k230d_test_report.pdf) ｜ [LaTeX 源码](docs/test_report/k230d_test_report.tex)
-> - 🎬 [16:9 答辩演示讲义 (XeLaTeX Beamer 18 页 PDF)](docs/defense/k230d_defense_slides.pdf) ｜ [LaTeX 源码](docs/defense/k230d_defense_slides.tex) ｜ [1080p 全链路仿真视频](docs/defense/k230d_defense_demo.mp4) ｜ [Edge 全屏演示页面](web_showcase/frontend/public/demo/index.html)
+> - 🎬 [16:9 答辩演示讲义 (XeLaTeX Beamer 18 页 PDF)](docs/defense/k230d_defense_slides.pdf) ｜ [LaTeX 源码](docs/defense/k230d_defense_slides.tex) ｜ [1080p 有声全链路仿真视频](docs/defense/k230d_defense_demo.mp4) ｜ [全屏演示页面](web_showcase/frontend/public/demo/index.html)
 > - 🧠 [端侧全 16 域 AI 套件、分域校准 (`96.05%`)、`nncase 2.9.0` 编译与真机微调指南](k230d_ai/README.md)
 > - 📋 [案例 2 测试摘要（Markdown 版）](案例2_测试文档.md)
 
@@ -91,10 +91,10 @@ k230d-part-inspector/
 │   ├── k230d_test_report.pdf             # XeLaTeX 编译版验收测试报告（v6.0）
 │   ├── run_local_tests.py                # Layers 1~3 本机自动化测试 (15/15 PASS)
 │   └── run_wsl_kmodel_tests.py           # Layer 4 WSL2 nncase 2.9.0 KPU 仿真测试 (5/5 PASS)
-├── docs/defense/                         # 16:9 XeLaTeX Beamer 答辩演示套装与 1080p 仿真视频
-│   ├── k230d_defense_slides.pdf          # 18 页 16:9 Edge F11 全屏答辩讲义
-│   ├── k230d_defense_demo.mp4            # 1920x1080 @ 30fps 8 章节全链路仿真视频
-│   └── demo_storyboard.png               # 8 章节演示分镜总览图
+├── docs/defense/                         # 16:9 XeLaTeX Beamer 答辩演示套装与 1080p 有声仿真视频
+│   ├── k230d_defense_slides.pdf          # 18 页 16:9 答辩讲义
+│   ├── k230d_defense_demo.mp4            # 1920x1080 @ 30fps 8 工况有声全链路仿真视频
+│   └── demo_storyboard.png               # 8 工况演示分镜总览图
 ├── dataset_samples/                      # 离线与网页批量评测样本集
 ├── web_showcase/                         # 本机可视化展示平台与串口/WebSocket 服务
 │   ├── server.py                         # HTTP (:8090) + WS + /api/lan-info + _3d.json 侧车落盘

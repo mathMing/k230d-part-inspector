@@ -225,11 +225,11 @@
   <main>
     <section class="video-card">
       <div class="video-wrap" id="videoWrap">
-        <video id="demoVideo" controls autoplay muted loop playsinline src="./k230d_defense_demo.mp4"></video>
+        <video id="demoVideo" controls playsinline src="./k230d_defense_demo.mp4"></video>
       </div>
       <div class="video-meta">
         <div>当前章节：<strong id="curChapterLabel">Ch.1 · DNK230D 上电启动与 KEY0 模板标定</strong></div>
-        <div>分辨率：<strong>1920×1080 @ 30fps · 48s</strong> · 实测验收：<strong>26/26 PASS</strong></div>
+        <div>分辨率：<strong>1920×1080 @ 30fps · 120.1s · H.264+AAC 中文有声字幕</strong> · 实测验收：<strong>26/26 PASS</strong></div>
       </div>
     </section>
 
@@ -242,14 +242,14 @@
 
   <script>
     const CHAPTERS = [
-      { id: "Ch.1", start: 0,  time: "00:00", title: "DNK230D 启动与 KEY0 标定", desc: "2×2池化 MEM 3.90MB · Canny + 4绿边 · 0.0px" },
-      { id: "Ch.2", start: 6,  time: "00:06", title: "F2-2 极端光照扫频 (-65~+65)", desc: "双峰动态阈值锁定面积漂移 < 0.04% · PASS" },
-      { id: "Ch.3", start: 12, time: "00:12", title: "位姿无关主轴配准", desc: "Δ(+38,-26) +14.0° 对齐 + 0.85× 门控防误报" },
-      { id: "Ch.4", start: 18, time: "00:18", title: "缺角定位 & 直线度 11.0px 剔除", desc: "DEFECT_LOC / STRAIGHT_NG + GPIO42 80ms 脉冲" },
-      { id: "Ch.5", start: 24, time: "00:24", title: "K230 KPU TriTask INT8 复检", desc: "776.13KB · AI_SCRATCH 99.6% · 784B UART 侧车" },
-      { id: "Ch.6", start: 30, time: "00:30", title: "HybridSafeArchive 双模容错", desc: "20张环形淘汰 · seq_counter 续号 · EIO 熔断" },
-      { id: "Ch.7", start: 36, time: "00:36", title: "Web ONNX WASM 与 3D 地形", desc: "44.3ms 推理 · 峰值 1.000 (90.9%) · 流形超球" },
-      { id: "Ch.8", start: 42, time: "00:42", title: "26/26 全栈验收 & DIV=2 3×加速", desc: "62.2ms / 51.5ms @ 100% · Uni16 96.05%" }
+      { id: "Ch.1", start: 0.0,    time: "00:00", title: "DNK230D 启动与 KEY0 标定", desc: "2×2池化 MEM 3.90MB · Canny + 4绿边 · 0.0px" },
+      { id: "Ch.2", start: 15.13,  time: "00:15", title: "F2-2 极端光照扫频 (-65~+65)", desc: "双峰动态阈值锁定面积漂移 < 0.04% · PASS" },
+      { id: "Ch.3", start: 29.83,  time: "00:30", title: "位姿无关主轴配准", desc: "Δ(+38,-26) +14.0° 对齐 + 0.85× 门控防误报" },
+      { id: "Ch.4", start: 44.07,  time: "00:44", title: "缺角定位 & 直线度 11.0px 剔除", desc: "DEFECT_LOC / STRAIGHT_NG + GPIO42 80ms 脉冲" },
+      { id: "Ch.5", start: 59.47,  time: "00:59", title: "K230 KPU TriTask INT8 复检", desc: "776.13KB · AI_SCRATCH 99.6% · 784B UART 侧车" },
+      { id: "Ch.6", start: 75.57,  time: "01:16", title: "HybridSafeArchive 双模容错", desc: "20张环形淘汰 · seq_counter 续号 · EIO 熔断" },
+      { id: "Ch.7", start: 90.30,  time: "01:30", title: "Web ONNX WASM 与 3D 地形", desc: "44.3ms 推理 · 峰值 1.000 (90.9%) · 流形超球" },
+      { id: "Ch.8", start: 106.50, time: "01:47", title: "26/26 全栈验收 & DIV=2 3×加速", desc: "62.2ms / 51.5ms @ 100% · Uni16 96.05%" }
     ];
 
     const video = document.getElementById("demoVideo");
