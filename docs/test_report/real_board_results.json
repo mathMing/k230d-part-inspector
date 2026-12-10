@@ -1,0 +1,206 @@
+{
+  "timestamp": "2026-12-10 16:02:55",
+  "board": "正点原子 ATK-DNK230D (K230D, CanMV 0295137e6 / MicroPython e00a144)",
+  "usb_port": "COM9",
+  "usb_id": "VID_1209&PID_ABD1",
+  "baudrate": 921600,
+  "upload_mode": "RAM AST batch streaming (11 batches, 65,719 B compacted source, zero /sdcard write)",
+  "post_load_mem_free_bytes": 3877920,
+  "camera": {
+    "status": "OK",
+    "driver": "gc2093_csi2",
+    "sensor_id": 2,
+    "output": "1280x960@90 -> VGA RGB565 (640x480)"
+  },
+  "display": {
+    "panel": "ST7701",
+    "resolution": "640x480",
+    "to_ide": false,
+    "status": "OK ([LOOP0] display_ok)"
+  },
+  "kpu": {
+    "model_path": "/sdcard/models/part_cls.kmodel",
+    "model_size_bytes": 794760,
+    "mode": "TRITASK",
+    "kpu_only_infer_ms": 2,
+    "output_shapes": [
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        5
+      ],
+      [
+        1,
+        1,
+        28,
+        28
+      ]
+    ],
+    "full_pipeline_cycle_ms_range": [
+      103.0,
+      502.0
+    ]
+  },
+  "web_streaming": {
+    "server_url": "http://127.0.0.1:8090",
+    "running": true,
+    "has_preview": true,
+    "preview_ts_delta_sec": [
+      2.497,
+      6.121
+    ],
+    "remote_commands": {
+      "CMD:FPS_HIGH": {
+        "ok": true,
+        "running": true,
+        "rx_count": 1
+      },
+      "CMD:K0": {
+        "ok": true,
+        "running": true,
+        "rx_count": 1
+      },
+      "CMD:AI_ON": {
+        "ok": true,
+        "running": true,
+        "rx_count": 1
+      },
+      "CMD:K1": {
+        "ok": true,
+        "running": true,
+        "rx_count": 1
+      },
+      "CMD:AUTO_ON": {
+        "ok": true,
+        "running": true,
+        "rx_count": 1
+      },
+      "CMD:AUTO_OFF": {
+        "ok": true,
+        "running": true,
+        "rx_count": 1
+      }
+    },
+    "k230d_records_observed": 11,
+    "sample_records": [
+      {
+        "part_code": "P00007",
+        "status": "NG",
+        "reason": "AI_NG:FLIP",
+        "cycle_ms": 105.0,
+        "ai_label": "AI_NG",
+        "ai_conf": 0.941,
+        "ai_subtype": "FLIP",
+        "anomaly_score": 0.998,
+        "straightness": 0.0,
+        "area": 51620,
+        "perim": 1452
+      },
+      {
+        "part_code": "P00008",
+        "status": "NG",
+        "reason": "AI_NG:COLOR",
+        "cycle_ms": 202.0,
+        "ai_label": "AI_NG",
+        "ai_conf": 0.925,
+        "ai_subtype": "COLOR",
+        "anomaly_score": 1.0,
+        "straightness": 0.0,
+        "area": 1976,
+        "perim": 386
+      },
+      {
+        "part_code": "P00009",
+        "status": "NG",
+        "reason": "AI_NG:FLIP",
+        "cycle_ms": 484.0,
+        "ai_label": "AI_NG",
+        "ai_conf": 0.985,
+        "ai_subtype": "FLIP",
+        "anomaly_score": 1.0,
+        "straightness": 8.17,
+        "area": 27140,
+        "perim": 2156
+      },
+      {
+        "part_code": "P00010",
+        "status": "NG",
+        "reason": "AI_NG:COLOR",
+        "cycle_ms": 362.0,
+        "ai_label": "AI_NG",
+        "ai_conf": 0.874,
+        "ai_subtype": "COLOR",
+        "anomaly_score": 1.0,
+        "straightness": 4.35,
+        "area": 2988,
+        "perim": 464
+      },
+      {
+        "part_code": "P00011",
+        "status": "NG",
+        "reason": "AI_NG:FLIP",
+        "cycle_ms": 485.0,
+        "ai_label": "AI_NG",
+        "ai_conf": 0.998,
+        "ai_subtype": "FLIP",
+        "anomaly_score": 1.0,
+        "straightness": 9.27,
+        "area": 15568,
+        "perim": 1760
+      },
+      {
+        "part_code": "P00012",
+        "status": "NG",
+        "reason": "AI_NG:COLOR",
+        "cycle_ms": 502.0,
+        "ai_label": "AI_NG",
+        "ai_conf": 0.998,
+        "ai_subtype": "COLOR",
+        "anomaly_score": 1.0,
+        "straightness": 43.16,
+        "area": 5340,
+        "perim": 450
+      },
+      {
+        "part_code": "P00013",
+        "status": "NG",
+        "reason": "AI_NG:FLIP",
+        "cycle_ms": 412.0,
+        "ai_label": "AI_NG",
+        "ai_conf": 0.995,
+        "ai_subtype": "FLIP",
+        "anomaly_score": 1.0,
+        "straightness": 8.51,
+        "area": 5828,
+        "perim": 1894
+      },
+      {
+        "part_code": "P00014",
+        "status": "NG",
+        "reason": "AI_NG:COLOR",
+        "cycle_ms": 271.0,
+        "ai_label": "AI_NG",
+        "ai_conf": 0.972,
+        "ai_subtype": "COLOR",
+        "anomaly_score": 1.0,
+        "straightness": 13.82,
+        "area": 23920,
+        "perim": 2606
+      }
+    ]
+  },
+  "layer1_unit_tests": {
+    "total": 5,
+    "passed": 5,
+    "cases": [
+      "TC-FW-01",
+      "TC-FW-02",
+      "TC-FW-03",
+      "TC-FW-04",
+      "TC-FW-05"
+    ]
+  }
+}

@@ -29,7 +29,7 @@
 import gc
 import time
 import os
-import sys
+import sys as _py_sys
 import math
 import ujson
 import ubinascii
@@ -41,6 +41,7 @@ from machine import Pin, PWM, FPIOA, Timer
 from media.sensor import *
 from media.display import *
 from media.media import *
+import sys
 import image
 
 
@@ -50,6 +51,7 @@ import image
 CONFIG = {
     "disp_w": 640,
     "disp_h": 480,
+    "use_camera": True,             # True=尝试探测CSI摄像头；False=直接禁用摄像头并用板端仿真流
     # 核心检测区 ROI (x, y, w, h)，宽高为偶数以便 2x2 均值池化到 (200x172)
     "roi": (24, 68, 400, 344),
     "pool_div": 2,
@@ -132,7 +134,8 @@ class HybridSafeArchive:
         self.archive_dir = None
         self.saved_imgs = []
         self.archive_roots = list(archive_roots) if archive_roots else ["/data/qc_archive", "/sdcard/qc_archive"]
-        self._probe_local_storage()
+        if not self.host_connected:
+            self._probe_local_storage()
 
     def _probe_local_storage(self):
         for root in self.archive_roots:
@@ -310,6 +313,8 @@ class HybridSafeArchive:
                 gc.collect()
 
         should_write_sd = (self.force_sd_save or (not self.host_connected)) and (not self.disk_circuit_broken)
+        if should_write_sd and not self.archive_dir:
+            self._probe_local_storage()
         if should_write_sd and self.archive_dir:
             self._write_local_ring(sid, part_code, tick_ms, status, reason, metrics, jpg_bytes)
             meta["storage_mode"] = self.mode_tag()
@@ -349,7 +354,7 @@ HostStreamArchive = HybridSafeArchive
 # ==============================================================================
 # 3. 硬件外设初始化（按键、LED、蜂鸣器 PWM0、Sensor、Display）
 # ==============================================================================
-def init_hardware():
+def init_hardware(to_ide=True):
     fpioa = FPIOA()
     fpioa.set_function(34, FPIOA.GPIO34)  # KEY0
     fpioa.set_function(35, FPIOA.GPIO35)  # KEY1
@@ -370,32 +375,85 @@ def init_hardware():
     except Exception:
         beep = None
 
-    sensor = Sensor(width=1280, height=960)
-    sensor.reset()
-    sensor.set_framesize(Sensor.VGA)       # 640x480
-    sensor.set_pixformat(Sensor.RGB565)
+    sensor = None
+    if CONFIG.get("use_camera", True):
+        print("[STAGE] 1/4 FPIOA/GPIO OK, probing CSI0/1/2...")
+        for sid in (2, 0, 1):
+            for kw in ({"id": sid, "width": 1280, "height": 960}, {"id": sid}):
+                try:
+                    cand = Sensor(**kw)
+                    cand.reset()
+                    cand.set_framesize(Sensor.VGA)       # 640x480
+                    cand.set_pixformat(Sensor.RGB565)
+                    try:
+                        if hasattr(cand, "set_auto_exposure"):
+                            cand.set_auto_exposure(True)
+                        elif hasattr(cand, "auto_exposure"):
+                            cand.auto_exposure(True)
+                    except Exception:
+                        pass
+                    sensor = cand
+                    print("[STAGE] CSI Sensor 已就绪: id=", sid)
+                    break
+                except Exception as se:
+                    sensor = None
+                    print("[PROBE] sid", sid, kw, "->", se)
+            if sensor is not None:
+                break
+    else:
+        print("[STAGE] 1/4 已禁用 CSI 摄像头 (use_camera=False)，切换板端仿真图像流")
 
+    print("[STAGE] 2/4 Display.init(ST7701, to_ide=", to_ide, ")...")
     try:
-        if hasattr(sensor, "auto_exposure"):
-            sensor.auto_exposure(True)
+        Display.init(
+            Display.ST7701,
+            width=CONFIG["disp_w"],
+            height=CONFIG["disp_h"],
+            to_ide=to_ide,
+        )
     except Exception:
-        pass
-
-    Display.init(
-        Display.ST7701,
-        width=CONFIG["disp_w"],
-        height=CONFIG["disp_h"],
-        to_ide=True,
-    )
+        try:
+            MediaManager.deinit()
+        except Exception:
+            pass
+        Display.init(
+            Display.ST7701,
+            width=CONFIG["disp_w"],
+            height=CONFIG["disp_h"],
+            to_ide=to_ide,
+        )
+    print("[STAGE] 3/4 MediaManager.init()...")
     MediaManager.init()
-    sensor.run()
-    # 预热 10 帧，等待 GC2093 自动曝光与白平衡收敛稳定
-    for _ in range(10):
-        img_warm = sensor.snapshot()
-        del img_warm
-    gc.collect()
+    if sensor is not None:
+        sensor.run()
+        # 预热 10 帧，等待 GC2093 自动曝光与白平衡收敛稳定
+        for _ in range(10):
+            img_warm = sensor.snapshot()
+            del img_warm
+        gc.collect()
+    else:
+        print("[WARN] CSI0/1/2 未检测到摄像头模组，切换为板端仿真图像流（ST7701 + KPU 仍实机运行）")
 
     return sensor, key0, key1, key2, led_r, led_b, beep
+
+
+def _make_board_sim_frame(frame_idx, img=None):
+    """未接 CSI 摄像头时在板端生成的 640x480 RGB565 测试图像，保证 ST7701 与 KPU 可持续联调。"""
+    if img is None:
+        img = image.Image(CONFIG["disp_w"], CONFIG["disp_h"], image.RGB565)
+    img.draw_rectangle(0, 0, CONFIG["disp_w"], CONFIG["disp_h"], color=(216, 224, 234), fill=True)
+    phase = (frame_idx // 30) % 4
+    ox = 104 + (8 if phase == 1 else 0)
+    oy = 120
+    img.draw_rectangle(ox, oy, 240, 240, color=(38, 44, 56), fill=True)
+    img.draw_circle(ox + 120, oy + 120, 44, color=(216, 224, 234), fill=True)
+    if phase == 2:
+        # 周期性注入右上缺角缺陷触发 NG 定位、红框、KPU 与串口存档联调
+        img.draw_rectangle(ox + 206, oy, 34, 34, color=(216, 224, 234), fill=True)
+    elif phase == 3:
+        # 周期性注入边缘浅色划痕测试语义区域
+        img.draw_line(ox + 45, oy + 70, ox + 190, oy + 165, color=(190, 198, 210), thickness=3)
+    return img
 
 
 class PLCTrigger:
@@ -510,6 +568,8 @@ class KPUHybridClassifier:
         self.nn = None
         self.np = None
         self.ai2d_builder = None
+        self.ai2d_out_np = None
+        self.ai2d_out_tensor = None
         self.ai2d_roi_key = None
         self.in_c = 3
         self.in_h = 224
@@ -518,32 +578,63 @@ class KPUHybridClassifier:
         self.sensor_ref = None
         self.pcore_bank = None
         self.pcore_frames = 0
+        self.last_err = ""
         self._load_model(self.tritask_path)
+
+    def _safe_clip(self, arr, lo, hi):
+        np_mod = getattr(self, "np", None)
+        if np_mod is not None:
+            if hasattr(np_mod, "clip"):
+                return np_mod.clip(arr, lo, hi)
+            if hasattr(np_mod, "minimum") and hasattr(np_mod, "maximum"):
+                return np_mod.minimum(np_mod.maximum(arr, lo), hi)
+        return arr
 
     def _load_model(self, path):
         self.ready = False
+        self.last_err = ""
+        candidates = [path]
+        if path.startswith("/sdcard/models/"):
+            candidates.append("/data/models/" + path[len("/sdcard/models/"):])
+        elif path.startswith("/data/models/"):
+            candidates.append("/sdcard/models/" + path[len("/data/models/"):])
         try:
             import nncase_runtime as nn
             import ulab.numpy as np
             import uos
-            uos.stat(path)
+            chosen = None
+            last_stat_err = None
+            for cand in candidates:
+                try:
+                    uos.stat(cand)
+                    chosen = cand
+                    break
+                except Exception as se:
+                    last_stat_err = se
+            if chosen is None:
+                raise last_stat_err if last_stat_err is not None else OSError("model not found: " + str(path))
             self.nn = nn
             self.np = np
             if self.kpu is not None:
-                self.kpu.release()
+                del self.kpu
                 self.kpu = None
-                gc.collect()
-                if hasattr(nn, "shrink_memory_pool"):
-                    nn.shrink_memory_pool()
+            if self.ai2d_builder is not None:
+                del self.ai2d_builder
+                self.ai2d_builder = None
+            self.ai2d_out_tensor = None
+            self.ai2d_out_np = None
+            gc.collect()
+            if hasattr(nn, "shrink_memory_pool"):
+                nn.shrink_memory_pool()
             self.kpu = nn.kpu()
-            self.kpu.load_kmodel(path)
+            self.kpu.load_kmodel(chosen)
             self._parse_input_shape()
-            self.ai2d_builder = None
             self.ai2d_roi_key = None
             self.ready = True
             self.enabled = True
             return True
-        except Exception:
+        except Exception as e:
+            self.last_err = str(e)
             self.ready = False
             self.enabled = False
             return False
@@ -595,7 +686,7 @@ class KPUHybridClassifier:
 
     def _parse_input_shape(self):
         try:
-            desc = self.kpu.get_input_desc(0)
+            desc = self.kpu.get_input_desc(0) if hasattr(self.kpu, "get_input_desc") else self.kpu.inputs_desc(0)
             shape = getattr(desc, "shape", None)
             if shape is None and isinstance(desc, dict):
                 shape = desc.get("shape")
@@ -603,24 +694,42 @@ class KPUHybridClassifier:
                 self.in_c = int(shape[1]) if int(shape[1]) in (1, 3) else 3
                 self.in_h = max(32, int(shape[2]))
                 self.in_w = max(32, int(shape[3]))
+            elif isinstance(desc, dict) and desc.get("tensor_size"):
+                tsize = int(desc["tensor_size"])
+                if tsize == 50176:
+                    self.in_c, self.in_h, self.in_w = 1, 224, 224
+                else:
+                    self.in_c, self.in_h, self.in_w = 3, 224, 224
         except Exception:
             self.in_c, self.in_h, self.in_w = 3, 224, 224
 
     def _ensure_ai2d(self, rw_s, rh_s):
         key = (self.in_c, rw_s, rh_s, self.in_w, self.in_h)
-        if self.ai2d_builder is not None and self.ai2d_roi_key == key:
+        if self.ai2d_builder is not None and self.ai2d_out_tensor is not None and self.ai2d_roi_key == key:
             return True
         try:
             nn = self.nn
             np = self.np
+            if self.ai2d_builder is not None:
+                del self.ai2d_builder
+                self.ai2d_builder = None
+            self.ai2d_out_tensor = None
+            self.ai2d_out_np = None
+            gc.collect()
             ai2d = nn.ai2d()
             ai2d.set_dtype(nn.ai2d_format.NCHW_FMT, nn.ai2d_format.NCHW_FMT, np.uint8, np.uint8)
             ai2d.set_resize_param(True, nn.interp_method.tf_bilinear, nn.interp_mode.half_pixel)
             self.ai2d_builder = ai2d.build([1, self.in_c, rh_s, rw_s], [1, self.in_c, self.in_h, self.in_w])
+            self.ai2d_out_np = np.zeros((1, self.in_c, self.in_h, self.in_w), dtype=np.uint8)
+            self.ai2d_out_tensor = nn.from_numpy(self.ai2d_out_np)
             self.ai2d_roi_key = key
             return True
-        except Exception:
+        except Exception as e:
+            self.last_err = str(e)
             self.ai2d_builder = None
+            self.ai2d_out_tensor = None
+            self.ai2d_out_np = None
+            self.ai2d_roi_key = None
             return False
 
     def _resize_gray_fallback(self, roi_arr, dst_h, dst_w):
@@ -636,7 +745,6 @@ class KPUHybridClassifier:
 
     def _extract_rgb_roi(self, raw_img, roi_full):
         """从 RGB565 全帧裁剪 ROI 并转为 (1, 3, rh, rw) NCHW uint8 数组，用完即刻释放临时缓冲。"""
-        np = self.np
         crop_rgb = None
         rgb_img = None
         try:
@@ -644,12 +752,10 @@ class KPUHybridClassifier:
             crop_rgb = raw_img.copy(roi=(rx, ry, rw, rh))
             rgb_img = crop_rgb.to_rgb888()
             hwc = rgb_img.to_numpy_ref().reshape((rh, rw, 3))
-            nchw = np.zeros((1, 3, rh, rw), dtype=np.uint8)
-            nchw[0, 0] = hwc[:, :, 0]
-            nchw[0, 1] = hwc[:, :, 1]
-            nchw[0, 2] = hwc[:, :, 2]
+            nchw = hwc.reshape((rh * rw, 3)).transpose().copy().reshape((1, 3, rh, rw))
             return nchw, rw, rh
-        except Exception:
+        except Exception as e:
+            self.last_err = str(e)
             return None, 0, 0
         finally:
             try:
@@ -664,7 +770,6 @@ class KPUHybridClassifier:
         nn = self.nn
         np = self.np
         in_tensor = None
-        ai2d_tensor = None
         fast_img = None
         try:
             if self.fast_chn_active and self.sensor_ref is not None and self.in_c == 3:
@@ -687,26 +792,50 @@ class KPUHybridClassifier:
                 in_arr, src_w, src_h = self._extract_rgb_roi(raw_img, roi_full)
 
             if in_arr is not None and self._ensure_ai2d(src_w, src_h):
-                in_tensor = nn.from_numpy(in_arr)
-                ai2d_tensor = self.ai2d_builder.run(in_tensor)
-                self.kpu.set_input_tensor(0, ai2d_tensor)
-                return in_tensor, ai2d_tensor
+                try:
+                    in_tensor = nn.from_numpy(in_arr)
+                    self.ai2d_builder.run(in_tensor, self.ai2d_out_tensor)
+                    self.kpu.set_input_tensor(0, self.ai2d_out_tensor)
+                    if hasattr(in_tensor, "release"):
+                        in_tensor.release()
+                    del in_tensor
+                    in_tensor = None
+                    del in_arr
+                    return None, None
+                except Exception as e:
+                    self.last_err = str(e)
+                    if in_tensor is not None and hasattr(in_tensor, "release"):
+                        in_tensor.release()
+                    del in_tensor
+                    in_tensor = None
 
             rx_s, ry_s, rw_s, rh_s = roi_small
             gray_np = small_gray.to_numpy_ref()
             roi_np = gray_np[ry_s:ry_s + rh_s, rx_s:rx_s + rw_s]
             if self._ensure_ai2d(rw_s, rh_s):
-                if self.in_c == 1:
-                    in_arr = roi_np.reshape((1, 1, rh_s, rw_s))
-                else:
-                    in_arr = np.zeros((1, 3, rh_s, rw_s), dtype=np.uint8)
-                    in_arr[0, 0] = roi_np
-                    in_arr[0, 1] = roi_np
-                    in_arr[0, 2] = roi_np
-                in_tensor = nn.from_numpy(in_arr)
-                ai2d_tensor = self.ai2d_builder.run(in_tensor)
-                self.kpu.set_input_tensor(0, ai2d_tensor)
-                return in_tensor, ai2d_tensor
+                try:
+                    if self.in_c == 1:
+                        in_arr = roi_np.reshape((1, 1, rh_s, rw_s)).copy()
+                    else:
+                        in_arr = np.zeros((1, 3, rh_s, rw_s), dtype=np.uint8)
+                        in_arr[0, 0] = roi_np
+                        in_arr[0, 1] = roi_np
+                        in_arr[0, 2] = roi_np
+                    in_tensor = nn.from_numpy(in_arr)
+                    self.ai2d_builder.run(in_tensor, self.ai2d_out_tensor)
+                    self.kpu.set_input_tensor(0, self.ai2d_out_tensor)
+                    if hasattr(in_tensor, "release"):
+                        in_tensor.release()
+                    del in_tensor
+                    in_tensor = None
+                    del in_arr
+                    return None, None
+                except Exception as e:
+                    self.last_err = str(e)
+                    if in_tensor is not None and hasattr(in_tensor, "release"):
+                        in_tensor.release()
+                    del in_tensor
+                    in_tensor = None
 
             resized = self._resize_gray_fallback(roi_np, self.in_h, self.in_w)
             if self.in_c == 1:
@@ -720,10 +849,9 @@ class KPUHybridClassifier:
             self.kpu.set_input_tensor(0, in_tensor)
             return in_tensor, None
         except Exception:
-            if ai2d_tensor is not None:
-                ai2d_tensor.release()
-            if in_tensor is not None:
+            if in_tensor is not None and hasattr(in_tensor, "release"):
                 in_tensor.release()
+            del in_tensor
             raise
 
     def _extract_heat_boxes(self, grid_2d, roi_full, thresh, gh, gw):
@@ -780,7 +908,7 @@ class KPUHybridClassifier:
             if np_mod is not None:
                 try:
                     arr = np_mod.array(grid_2d)
-                    u8 = np_mod.array(np_mod.clip(arr * 255.0 + 0.5, 0.0, 255.0), dtype=np_mod.uint8)
+                    u8 = np_mod.array(self._safe_clip(arr * 255.0 + 0.5, 0.0, 255.0), dtype=np_mod.uint8)
                     raw = u8.tobytes() if hasattr(u8, "tobytes") else bytes(bytearray(u8.flatten()))
                     return ubinascii.b2a_base64(raw).decode("ascii").replace("\n", "").replace("\r", "")
                 except Exception:
@@ -832,18 +960,20 @@ class KPUHybridClassifier:
                 self.pcore_bank = self.pcore_bank[::s2][:CONFIG["pcore_max_protos"]]
             self.pcore_frames += 1
             return True
-        except Exception:
+        except Exception as e:
+            self.last_err = str(e)
             return False
         finally:
             try:
-                if out_tensor is not None:
+                if out_tensor is not None and hasattr(out_tensor, "release"):
                     out_tensor.release()
-                if ai2d_tensor is not None:
+                if ai2d_tensor is not None and hasattr(ai2d_tensor, "release"):
                     ai2d_tensor.release()
-                if in_tensor is not None:
+                if in_tensor is not None and hasattr(in_tensor, "release"):
                     in_tensor.release()
             except Exception:
                 pass
+            del out_tensor, ai2d_tensor, in_tensor
             gc.collect()
 
     def infer(self, small_gray, roi_small, raw_img=None, roi_full=None):
@@ -874,6 +1004,7 @@ class KPUHybridClassifier:
                         "ai_conf": 0.0, "anomaly_score": 0.0,
                         "ai_ms": float(time.ticks_diff(time.ticks_ms(), t0)),
                         "ai_mode": "PATCHCORE", "heat_boxes": [],
+                        "heatmap_shape": [], "heatmap_b64": "",
                     }
                 f3 = out0.to_numpy()[0]
                 vecs, gh, gw = self._norm_patch_vecs(f3)
@@ -944,7 +1075,7 @@ class KPUHybridClassifier:
                 raw_map = out2.to_numpy()
                 mh, mw = raw_map.shape[-2], raw_map.shape[-1]
                 raw_2d = raw_map.reshape((mh, mw))
-                prob_2d = 1.0 / (1.0 + np.exp(-np.clip(raw_2d, -12.0, 12.0)))
+                prob_2d = 1.0 / (1.0 + np.exp(-self._safe_clip(raw_2d, -12.0, 12.0)))
                 heat_boxes, max_map_v = self._extract_heat_boxes(prob_2d, roi_full, CONFIG["ai_map_thresh"], mh, mw)
                 heatmap_shape = [mh, mw]
                 heatmap_b64 = self._encode_heatmap_b64(prob_2d, mh, mw)
@@ -968,26 +1099,32 @@ class KPUHybridClassifier:
                 "heatmap_shape": heatmap_shape,
                 "heatmap_b64": heatmap_b64,
             }
-        except Exception:
+        except Exception as e:
+            self.last_err = str(e)
             empty["ai_label"] = "AI_SKIP"
             return empty
         finally:
             for t in (out2, out1, out0, ai2d_tensor, in_tensor):
                 try:
-                    if t is not None:
+                    if t is not None and hasattr(t, "release"):
                         t.release()
                 except Exception:
                     pass
+            del out2, out1, out0, ai2d_tensor, in_tensor
             gc.collect()
 
     def release(self):
         try:
             self.fast_chn_active = False
             self.pcore_bank = None
-            self.ai2d_builder = None
             if self.kpu is not None:
-                self.kpu.release()
+                del self.kpu
                 self.kpu = None
+            if self.ai2d_builder is not None:
+                del self.ai2d_builder
+                self.ai2d_builder = None
+            self.ai2d_out_tensor = None
+            self.ai2d_out_np = None
             gc.collect()
             if self.nn is not None and hasattr(self.nn, "shrink_memory_pool"):
                 self.nn.shrink_memory_pool()
@@ -1107,7 +1244,7 @@ def compute_edge_straightness(small_gray, roi_small, seg_lines, div=2):
                 x1, y1, x2, y2 = float(x1 * div), float(y1 * div), float(x2 * div), float(y2 * div)
                 dx = x2 - x1
                 dy = y2 - y1
-                llen = math.hypot(dx, dy)
+                llen = math.sqrt((dx) * (dx) + (dy) * (dy))
                 if llen >= 1e-3:
                     ang = (math.degrees(math.atan2(dy, dx)) + 180.0) % 180.0
                     nx, ny = -dy / llen, dx / llen
@@ -1119,7 +1256,7 @@ def compute_edge_straightness(small_gray, roi_small, seg_lines, div=2):
     for x1, y1, x2, y2 in seg_lines:
         dx = float(x2 - x1)
         dy = float(y2 - y1)
-        llen = math.hypot(dx, dy)
+        llen = math.sqrt((dx) * (dx) + (dy) * (dy))
         if llen < 4.0:
             continue
         ang = (math.degrees(math.atan2(dy, dx)) + 180.0) % 180.0
@@ -1252,8 +1389,10 @@ def analyze_small_roi(small_gray, tpl_small, tpl_meta, roi, light_comp, align_en
             try:
                 mc = main_blob.min_corners()
                 if mc and len(mc) == 4:
-                    e1 = math.hypot(mc[1][0] - mc[0][0], mc[1][1] - mc[0][1])
-                    e2 = math.hypot(mc[2][0] - mc[1][0], mc[2][1] - mc[1][1])
+                    dx1, dy1 = mc[1][0] - mc[0][0], mc[1][1] - mc[0][1]
+                    dx2, dy2 = mc[2][0] - mc[1][0], mc[2][1] - mc[1][1]
+                    e1 = math.sqrt((dx1) * (dx1) + (dy1) * (dy1))
+                    e2 = math.sqrt((dx2) * (dx2) + (dy2) * (dy2))
                     if min(e1, e2) >= 2.0:
                         aspect = max(e1, e2) / min(e1, e2)
             except Exception:
@@ -1546,10 +1685,19 @@ def overlay_results(
 # ==============================================================================
 # 6. 主程序循环与 Timer 节拍监控
 # ==============================================================================
-def main():
-    sensor, key0, key1, key2, led_r, led_b, beep = init_hardware()
-    archive = HostStreamArchive(start_seq=1)
+def main(start_seq=1, host_connected=None, to_ide=True):
+    if hasattr(os, "exitpoint") and hasattr(os, "EXITPOINT_ENABLE"):
+        try:
+            os.exitpoint(os.EXITPOINT_ENABLE)
+        except Exception:
+            pass
+    sensor, key0, key1, key2, led_r, led_b, beep = init_hardware(to_ide=to_ide)
+    sim_img = None
+    if sensor is None:
+        sim_img = image.Image(CONFIG["disp_w"], CONFIG["disp_h"], image.RGB565)
+    archive = HostStreamArchive(start_seq=start_seq, host_connected=host_connected)
     ai_engine = KPUHybridClassifier(CONFIG["kmodel_path"], CONFIG["patchcore_kmodel_path"])
+    print("[STAGE] 4/4 KPU ready=", ai_engine.ready, "mode=", ai_engine.mode, "err=", ai_engine.last_err)
     plc = PLCTrigger()
     tpl_slots = {"A": (None, None), "B": (None, None), "C": (None, None)}
     active_slot = "A"
@@ -1584,7 +1732,7 @@ def main():
     if uselect is not None:
         try:
             poller = uselect.poll()
-            poller.register(sys.stdin, uselect.POLLIN)
+            poller.register(_py_sys.stdin, uselect.POLLIN)
         except Exception:
             poller = None
 
@@ -1593,7 +1741,7 @@ def main():
             return ""
         try:
             if poller.poll(0):
-                return sys.stdin.readline().strip()
+                return _py_sys.stdin.readline().strip()
         except Exception:
             pass
         return ""
@@ -1614,7 +1762,9 @@ def main():
             os.exitpoint()
             t_start = time.ticks_ms()
 
-            raw_img = sensor.snapshot()
+            raw_img = sensor.snapshot() if sensor is not None else _make_board_sim_frame(frame_idx, sim_img)
+            if frame_idx == 0:
+                print("[LOOP0] frame_ready")
             roi = CONFIG["roi"]
             remote_cmd = read_remote_cmd()
             if remote_cmd.startswith("CMD:"):
@@ -1623,6 +1773,8 @@ def main():
 
             small_gray = build_small_gray(raw_img, light_comp)
             feats = analyze_small_roi(small_gray, tpl_small, tpl_meta, roi, light_comp, align_enabled)
+            if frame_idx == 0:
+                print("[LOOP0] geo_ok has_part=", feats.get("has_part"))
 
             if key0_pressed:
                 if key0.value() == 0:
@@ -1895,12 +2047,19 @@ def main():
                 last_reason_saved = ""
 
             # 定期发送 160x120 轻量投屏缩略图供网页端实时观看
+            if frame_idx <= 1:
+                print("[LOOP0] pre_preview")
             if time.ticks_diff(now_ms, last_preview_ms) >= preview_interval_ms:
                 archive.send_preview_to_host(raw_img)
                 last_preview_ms = now_ms
 
+            if frame_idx <= 1:
+                print("[LOOP0] pre_display")
             Display.show_image(raw_img)
-            del raw_img
+            if frame_idx <= 1:
+                print("[LOOP0] display_ok")
+            if sensor is not None:
+                del raw_img
             gc.collect()
 
     except KeyboardInterrupt as e:
@@ -1925,7 +2084,7 @@ def main():
             plc.release()
         except Exception:
             pass
-        if isinstance(sensor, Sensor):
+        if sensor is not None and isinstance(sensor, Sensor):
             sensor.stop()
         Display.deinit()
         os.exitpoint(os.EXITPOINT_ENABLE_SLEEP)

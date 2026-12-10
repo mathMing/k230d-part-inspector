@@ -12,6 +12,7 @@
 import base64
 import csv
 import hashlib
+import io
 import json
 import mimetypes
 import os
@@ -20,6 +21,7 @@ import socket
 import struct
 import threading
 import time
+import tokenize
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
@@ -489,9 +491,8 @@ def sync_from_k230d_board(port="COM9"):
         ser.read_all()
 
         probe_cmd = (
-            "import uos, ujson; "
-            "dirs = ['/data/qc_archive', '/sdcard/qc_archive', '/sdcard/qc_box_v3', '/data/qc_box_v3', '/sdcard/qc_case2']; "
-            "hit = [d for d in dirs if d.split('/')[-1] in uos.listdir('/' + d.split('/')[1])]; "
+            "import uos, ujson; hit = []; "
+            "exec(\"for d in ['/data/qc_archive','/sdcard/qc_archive','/sdcard/qc_box_v3','/data/qc_box_v3','/sdcard/qc_case2']:\\n try:\\n  uos.stat(d+'/qc_log.csv');hit.append(d)\\n except:pass\"); "
             "print('__SYNC_DIR__:' + ujson.dumps(hit))\r\n"
         )
         ser.write(probe_cmd.encode("utf-8"))
@@ -636,9 +637,12 @@ class BoardStreamReceiver:
         self.lock = threading.Lock()
         self.running = False
         self.port = "COM9"
+        self.baudrate = 921600
         self.ser = None
         self.thread = None
+        self._tx_queue = []
         self.rx_count = 0
+        self.preview_count = 0
         self.last_msg = "未启动"
         self.error = ""
         self.preview_b64 = ""
@@ -668,13 +672,10 @@ class BoardStreamReceiver:
 
     def send_cmd(self, cmd):
         with self.lock:
-            if not self.running or self.ser is None:
+            if not self.running:
                 return {"ok": False, "message": "请先点击顶栏「连接」按钮联机开发板"}
-            try:
-                self.ser.write((cmd.strip() + "\r\n").encode("utf-8"))
-                return {"ok": True, "message": f"已下发指令 {cmd}"}
-            except Exception as e:
-                return {"ok": False, "message": f"下发指令失败: {e}"}
+            self._tx_queue.append((cmd.strip() + "\n").encode("utf-8"))
+            return {"ok": True, "message": f"已下发指令 {cmd}"}
 
     def start(self, port="COM9", baudrate=921600):
         with self.lock:
@@ -690,7 +691,7 @@ class BoardStreamReceiver:
 
             used_baud = int(baudrate or 921600)
             try:
-                ser = serial.Serial(port, used_baud, timeout=0.4, write_timeout=2.0)
+                ser = serial.Serial(port, used_baud, timeout=0.08, write_timeout=3.0, dsrdtr=False, rtscts=False)
             except Exception as e:
                 err = str(e)
                 if "PermissionError" in err or "拒绝访问" in err or "Access" in err:
@@ -701,11 +702,37 @@ class BoardStreamReceiver:
                 if used_baud != 115200:
                     try:
                         used_baud = 115200
-                        ser = serial.Serial(port, used_baud, timeout=0.4, write_timeout=2.0)
+                        ser = serial.Serial(port, used_baud, timeout=0.08, write_timeout=3.0, dsrdtr=False, rtscts=False)
                     except Exception as e2:
                         return {"ok": False, "message": f"无法打开 {port}: {e2}"}
                 else:
                     return {"ok": False, "message": f"无法打开 {port}: {err}"}
+
+            # 若板端已在实时推流中（例如仅上位机重连），直接无损接管串口流，避免重复 MediaManager.init()
+            try:
+                peek_buf = b""
+                t_pk = time.time()
+                while time.time() - t_pk < 0.85:
+                    chunk_pk = ser.read(4096)
+                    if chunk_pk:
+                        peek_buf += chunk_pk
+                        if b"__PC_PREVIEW__:" in peek_buf or b"__PC_ARCHIVE__:" in peek_buf:
+                            print(f"[COM9] 检测到板端已在实时推流，直接无损接管串口 ({len(peek_buf)} B)", flush=True)
+                            self.ser = ser
+                            self.port = port
+                            self.baudrate = used_baud
+                            self.running = True
+                            self._tx_queue = []
+                            self.rx_count = 0
+                            self.preview_count = 0
+                            self.error = ""
+                            self.last_msg = f"已无损接管 {port} ({used_baud} bps) 实时推流"
+                            self.thread = threading.Thread(target=self._reader_loop, daemon=True)
+                            self.thread.start()
+                            return {"ok": True, "message": f"已无损接管 {port} 实时推流！", "running": True}
+            except Exception:
+                pass
+            ser.timeout = 1.5
 
             # 读取本机当前最大流水号，确保板端回传编号无缝递增无重
             next_seq = 1
@@ -714,47 +741,248 @@ class BoardStreamReceiver:
                     next_seq = r["seq_id"] + 1
 
             with open(BOARD_CODE_PATH, "r", encoding="utf-8") as f:
-                board_src = (
-                    f.read()
-                    .replace("HostStreamArchive(start_seq=1)", f"HostStreamArchive(start_seq={next_seq})")
-                    .replace("to_ide=True", "to_ide=False")
+                board_src = f.read()
+
+            # 剥离文档字符串、注释与空行以缩减板端内存和传输载荷，并做 compile 校验
+            try:
+                lines = board_src.splitlines(True)
+                line_chars = [list(ln) for ln in lines]
+                prev_type = tokenize.NL
+                for tok in tokenize.generate_tokens(io.StringIO(board_src).readline):
+                    is_doc = (
+                        tok.type == tokenize.STRING
+                        and prev_type in (tokenize.INDENT, tokenize.NEWLINE, tokenize.NL, tokenize.ENCODING, tokenize.DEDENT)
+                    )
+                    if tok.type == tokenize.COMMENT or is_doc:
+                        (sl, sc), (el, ec) = tok.start, tok.end
+                        if sl == el:
+                            for c in range(sc, ec):
+                                line_chars[sl - 1][c] = ""
+                        else:
+                            for c in range(sc, len(line_chars[sl - 1])):
+                                if line_chars[sl - 1][c] not in ("\r", "\n"):
+                                    line_chars[sl - 1][c] = ""
+                            for li in range(sl, el - 1):
+                                line_chars[li] = []
+                            for c in range(0, ec):
+                                line_chars[el - 1][c] = ""
+                    if tok.type not in (tokenize.NL, tokenize.COMMENT):
+                        prev_type = tok.type
+                stripped = "".join(
+                    "".join(ch).rstrip() + "\n"
+                    for ch in line_chars
+                    if "".join(ch).strip()
                 )
+                # 将 4 空格缩进压缩为 1 空格，进一步缩减 ~15KB 载荷并保留完整语义
+                compact_lines = []
+                for ln in stripped.splitlines():
+                    lead = len(ln) - len(ln.lstrip(" "))
+                    if lead >= 4 and lead % 4 == 0:
+                        compact_lines.append((" " * (lead // 4)) + ln[lead:])
+                    else:
+                        compact_lines.append(ln)
+                compact_src = "\n".join(compact_lines) + "\n"
+                compile(compact_src, "<board>", "exec")
+                board_src_tx = compact_src
+            except Exception:
+                board_src_tx = board_src
+
+            def _raw_exec(cmd_str, wait_s=3.0):
+                raw_cmd = cmd_str.encode("utf-8")
+                for off in range(0, len(raw_cmd), 256):
+                    ser.write(raw_cmd[off:off + 256])
+                    if off + 256 < len(raw_cmd):
+                        time.sleep(0.005)
+                ser.write(b"\x04")
+                resp = b""
+                deadline = time.time() + wait_s
+                while time.time() < deadline:
+                    n = ser.in_waiting
+                    if n:
+                        resp += ser.read(n)
+                        if b"\x04>" in resp:
+                            break
+                    time.sleep(0.003)
+                text = resp.decode("utf-8", errors="replace")
+                ok = text.startswith("OK") and "\x04>" in text
+                body = text[2:] if text.startswith("OK") else text
+                parts = body.split("\x04", 2)
+                out_txt = parts[0] if len(parts) > 0 else ""
+                err_txt = parts[1] if len(parts) > 1 else ""
+                if not (ok and (not err_txt.strip())):
+                    print(f"[RAW_EXEC_FAIL] len={len(raw_cmd)} resp={resp[:200]!r}", flush=True)
+                return ok and (not err_txt.strip()), out_txt.strip(), err_txt.strip()
 
             try:
-                ser.write(b"\r\x03\x03\r")
-                time.sleep(0.3)
-                ser.read_all()
-                ser.write(b"\x01")
-                time.sleep(0.2)
-                ser.read_all()
-                raw_bytes = board_src.encode("utf-8")
-                for i in range(0, len(raw_bytes), 512):
-                    ser.write(raw_bytes[i:i + 512])
-                    time.sleep(0.025)
-                ser.write(b"\x04")
+                ser.reset_input_buffer()
+                ser.reset_output_buffer()
+                entered_raw = False
+                for attempt in range(2):
+                    ser.write(b"\r\x03\x03\r")
+                    t_c = time.time()
+                    prompt_buf = b""
+                    while time.time() - t_c < 1.0:
+                        n = ser.in_waiting
+                        if n:
+                            prompt_buf += ser.read(n)
+                            if b">>>" in prompt_buf:
+                                break
+                        time.sleep(0.03)
+                    ser.read_all()
+                    ser.write(b"\x01")
+                    raw_banner = b""
+                    t_b = time.time()
+                    while time.time() - t_b < 2.0:
+                        n = ser.in_waiting
+                        if n:
+                            raw_banner += ser.read(n)
+                            if b"raw REPL; CTRL-B to exit" in raw_banner and raw_banner.rstrip().endswith(b">"):
+                                entered_raw = True
+                                break
+                        time.sleep(0.02)
+                    if entered_raw:
+                        break
+                if not entered_raw:
+                    ser.close()
+                    return {"ok": False, "message": f"{port} 未进入 raw REPL（可能板端卡死），请按开发板 RST 复位后重试"}
+
+                # 纯内存零写卡 AST 分块流控加载：按顶层语句/类/函数分批编译（跳过 __main__），彻底规避 MicroPython 单次编译大模块栈溢出与 USB 缓冲堵塞
+                import ast as _ast
+                import base64 as _b64
+
+                src_lines = board_src_tx.splitlines(True)
+                tree = _ast.parse(board_src_tx)
+                raw_segments = []
+                for node in tree.body:
+                    seg = "".join(src_lines[node.lineno - 1 : node.end_lineno])
+                    if "__name__" in seg and "__main__" in seg:
+                        continue
+                    node_name = getattr(node, "name", type(node).__name__)
+                    raw_segments.append((node_name, seg))
+
+                batches = []
+                cur_names = []
+                cur_segs = []
+                cur_len = 0
+                for node_name, seg in raw_segments:
+                    if cur_segs and cur_len + len(seg) > 3500:
+                        batches.append((",".join(cur_names[:3]), "".join(cur_segs)))
+                        cur_names, cur_segs, cur_len = [], [], 0
+                    cur_names.append(node_name)
+                    cur_segs.append(seg)
+                    cur_len += len(seg)
+                    if cur_len >= 3500:
+                        batches.append((",".join(cur_names[:3]), "".join(cur_segs)))
+                        cur_names, cur_segs, cur_len = [], [], 0
+                if cur_segs:
+                    batches.append((",".join(cur_names[:3]), "".join(cur_segs)))
+
+                print(f"[COM9] 纯内存 AST 分批加载：共 {len(batches)} 批 ({len(board_src_tx)} B)...", flush=True)
+                ok_init, _, err_init = _raw_exec("import ubinascii, gc\n_b = []", wait_s=3.0)
+                if not ok_init:
+                    ser.write(b"\x02")
+                    ser.close()
+                    return {"ok": False, "message": f"板端初始化内存缓冲失败: {err_init or 'raw REPL timeout'}"}
+
+                for bi, (bname, bsrc) in enumerate(batches, 1):
+                    b64_seg = _b64.b64encode(bsrc.encode("utf-8")).decode("ascii")
+                    b64_chunks = [b64_seg[i:i + 768] for i in range(0, len(b64_seg), 768)]
+                    ok_clr, _, err_clr = _raw_exec("_b = []", wait_s=2.0)
+                    if not ok_clr:
+                        ser.write(b"\x02")
+                        ser.close()
+                        return {"ok": False, "message": f"批次 {bi}/{len(batches)} ({bname}) 清空失败: {err_clr or 'timeout'}"}
+                    for ci, ch in enumerate(b64_chunks):
+                        ok_ch, _, err_ch = _raw_exec(f"_b.append('{ch}')", wait_s=3.0)
+                        if not ok_ch:
+                            ser.write(b"\x02")
+                            ser.close()
+                            return {"ok": False, "message": f"批次 {bi}/{len(batches)} ({bname}) 第 {ci + 1} 块失败: {err_ch or 'timeout'}"}
+                    ok_ex, out_ex, err_ex = _raw_exec(
+                        "_s = ubinascii.a2b_base64(''.join(_b)).decode('utf-8')\n"
+                        "_b = []\n"
+                        "gc.collect()\n"
+                        "_c = compile(_s, '<k230d_ram>', 'exec')\n"
+                        "del _s\n"
+                        "gc.collect()\n"
+                        "exec(_c, globals())\n"
+                        "del _c\n"
+                        "gc.collect()\n"
+                        "print(gc.mem_free())",
+                        wait_s=12.0,
+                    )
+                    print(f"[COM9 BLOCK {bi}/{len(batches)}] {bname} ({len(bsrc)}B) -> ok={ok_ex} mem={out_ex!r} err={err_ex!r}", flush=True)
+                    if not ok_ex:
+                        ser.write(b"\x02")
+                        ser.close()
+                        return {"ok": False, "message": f"批次 {bi}/{len(batches)} ({bname}) 编译失败: {err_ex or out_ex or 'timeout'}"}
+
+                ser.write(f"main(start_seq={next_seq}, host_connected=True, to_ide=False)\n".encode("utf-8") + b"\x04")
+
+                # 等待 MicroPython raw REPL 返回 OK 与启动阶段日志，或捕获即刻异常
+                ack_buf = b""
+                t_a = time.time()
+                while time.time() - t_a < 8.0:
+                    n = ser.in_waiting
+                    if n:
+                        chunk_in = ser.read(n)
+                        ack_buf += chunk_in
+                        if any(tok in ack_buf for tok in (b"Traceback", b"SyntaxError", b"MemoryError", b"RuntimeError")):
+                            if b"\x04>" in ack_buf:
+                                break
+                        if b"[LOOP0] display_ok" in ack_buf:
+                            break
+                    time.sleep(0.03)
+                ack_text = ack_buf.decode("utf-8", errors="replace")
+                print(f"[COM9 BOOT ACK len={len(ack_buf)}]\n{ack_text}", flush=True)
+                if ("\x04>" in ack_text) and any(tok in ack_text for tok in ("Traceback", "SyntaxError", "MemoryError", "RuntimeError")):
+                    ser.write(b"\x02")
+                    ser.close()
+                    err_lines = [ln.strip() for ln in ack_text.splitlines() if ln.strip() and not ln.strip().startswith("OK")]
+                    err_line = err_lines[-1] if err_lines else "脚本启动异常"
+                    return {"ok": False, "message": f"板端启动失败: {err_line}"}
+                boot_lines = [ln.strip() for ln in ack_text.splitlines() if ln.strip() and not ln.strip().startswith("OK")]
+                boot_summary = boot_lines[-1][:80] if boot_lines else f"已在 {port} ({used_baud} bps) 启动，等待首帧..."
+                ser.timeout = 0.08
             except Exception as e:
-                ser.close()
+                try:
+                    ser.close()
+                except Exception:
+                    pass
                 return {"ok": False, "message": f"下发板端脚本失败: {e}"}
 
             self.ser = ser
             self.port = port
+            self.baudrate = used_baud
             self.running = True
+            self._tx_queue = []
             self.rx_count = 0
+            self.preview_count = 0
             self.error = ""
-            self.last_msg = f"已在 {port} ({used_baud} bps) 启动，等待按键或异常件回传..."
+            self.last_msg = boot_summary
             self.thread = threading.Thread(target=self._reader_loop, daemon=True)
             self.thread.start()
-            return {"ok": True, "message": f"已连接 {port} 并启动板端质检，所有图像将直接存回本机！", "running": True}
+            return {"ok": True, "message": f"已连接 {port} 并启动板端质检（{boot_summary}）", "running": True}
 
     def _reader_loop(self):
         buf = ""
+        consec_err = 0
         while True:
+            tx_batch = []
             with self.lock:
-                if not self.running or self.ser is None:
+                if not self.running:
                     break
                 ser = self.ser
+                if ser is not None and self._tx_queue:
+                    tx_batch = self._tx_queue[:]
+                    self._tx_queue.clear()
             try:
+                if ser is None or not getattr(ser, "is_open", True):
+                    raise OSError("Serial port is not open")
+                for pkt in tx_batch:
+                    ser.write(pkt)
                 chunk = ser.read(4096)
+                consec_err = 0
                 if chunk:
                     buf += chunk.decode("utf-8", errors="replace")
                     while "\n" in buf:
@@ -768,12 +996,45 @@ class BoardStreamReceiver:
                                 with self.lock:
                                     self.preview_b64 = pv
                                     self.preview_ts = time.time()
-                        elif line and not line.startswith("OK"):
-                            with self.lock:
-                                self.last_msg = line[:80]
-                else:
-                    time.sleep(0.05)
+                                    self.preview_count += 1
+                        elif line:
+                            if line.startswith("OK"):
+                                line = line[2:].strip()
+                            if line:
+                                with self.lock:
+                                    self.last_msg = line[:80]
             except Exception as e:
+                consec_err += 1
+                err_s = str(e)
+                recoverable = any(
+                    tok in err_s
+                    for tok in ("ClearCommError", "不识别此命令", "OSError", "PermissionError", "FileNotFoundError", "not open")
+                )
+                if recoverable and consec_err <= 12:
+                    print(f"[COM9 RECOVER {consec_err}/12] {err_s} -> reopening {self.port}", flush=True)
+                    try:
+                        if ser is not None:
+                            ser.close()
+                    except Exception:
+                        pass
+                    with self.lock:
+                        if self.ser is ser:
+                            self.ser = None
+                    time.sleep(0.25)
+                    try:
+                        import serial as _serial
+                        new_ser = _serial.Serial(self.port, self.baudrate, timeout=0.08, write_timeout=3.0, dsrdtr=False, rtscts=False)
+                        with self.lock:
+                            if not self.running:
+                                new_ser.close()
+                                break
+                            self.ser = new_ser
+                        continue
+                    except Exception as re_err:
+                        print(f"[COM9 REOPEN FAIL] {re_err}", flush=True)
+                        time.sleep(0.25)
+                        continue
+                print(f"[COM9 READER ERR] {e}", flush=True)
                 with self.lock:
                     self.error = str(e)
                     self.running = False
@@ -820,15 +1081,44 @@ class BoardStreamReceiver:
     def stop(self):
         with self.lock:
             self.running = False
-            if self.ser is not None:
+            ser = self.ser
+            th = self.thread
+            self.ser = None
+            self.thread = None
+            self._tx_queue.clear()
+        if th is not None and th.is_alive():
+            th.join(timeout=1.5)
+        if ser is not None:
+            try:
+                ser.write(b"\r\x03\x03\r")
+                t_s = time.time()
+                buf_s = b""
+                while time.time() - t_s < 1.0:
+                    n = ser.in_waiting
+                    if n:
+                        buf_s += ser.read(n)
+                        if b">>>" in buf_s:
+                            break
+                    time.sleep(0.03)
+                ser.read_all()
+                ser.write(b"\x02")
+                t_b = time.time()
+                buf_b = b""
+                while time.time() - t_b < 0.8:
+                    n = ser.in_waiting
+                    if n:
+                        buf_b += ser.read(n)
+                        if b">>>" in buf_b:
+                            break
+                    time.sleep(0.02)
+            except Exception:
+                pass
+            finally:
                 try:
-                    self.ser.write(b"\r\x03\x03\r")
-                    time.sleep(0.2)
-                    self.ser.write(b"\x02")
-                    self.ser.close()
+                    ser.close()
                 except Exception:
                     pass
-                self.ser = None
+        with self.lock:
             self.last_msg = "已断开实时接收"
         return {"ok": True, "message": "已停止板端质检并释放串口", "running": False}
 
